@@ -1,0 +1,11 @@
+{
+  "id": "problem",
+  "statement": "statement",
+  "candidate_code": "broken",
+  "reference_code": "reference",
+  "language": "python3",
+  "test_input": "stdin",
+  "test_output": "expected",
+  "official_tests": true,
+  "comparison": "tokens"
+}

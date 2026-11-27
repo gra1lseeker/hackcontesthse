@@ -1,0 +1,11 @@
+problem,statement,broken,reference,stdin,expected
+max,Дано n от 1 до 12 и n целых чисел от −100 до 100. Выведите максимум.,"import sys
+values = list(map(int, sys.stdin.read().split()))[1:]
+print(max([0] + values))
+","import sys
+values = list(map(int, sys.stdin.read().split()))[1:]
+print(max(values))
+","2
+-7 -4
+","-4
+"
