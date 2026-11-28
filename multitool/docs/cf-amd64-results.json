@@ -1,0 +1,91 @@
+{
+  "rows": [
+    {
+      "tid": 2,
+      "cells": 3,
+      "planner": {
+        "2-2": "sample",
+        "2-3": "sample",
+        "2-5": "sample"
+      },
+      "waves": {},
+      "unresolved": [
+        "2-1",
+        "2-4"
+      ],
+      "seconds": 151.6,
+      "log": {
+        "detectors": {
+          "generated": 34,
+          "valid": 0,
+          "found": 0
+        },
+        "edge": {
+          "skipped": true
+        },
+        "stress": {
+          "skipped": true
+        }
+      }
+    },
+    {
+      "tid": 5,
+      "cells": 5,
+      "planner": {
+        "5-3": "sample",
+        "5-4": "sample",
+        "5-1": "template",
+        "5-2": "template",
+        "5-5": "template"
+      },
+      "waves": {},
+      "unresolved": [],
+      "seconds": 0.3,
+      "log": {
+        "detectors": {
+          "generated": 0,
+          "valid": 0,
+          "found": 0
+        },
+        "edge": {
+          "skipped": true
+        },
+        "stress": {
+          "skipped": true
+        }
+      }
+    },
+    {
+      "tid": 9,
+      "cells": 5,
+      "planner": {
+        "9-4": "sample",
+        "9-1": "template",
+        "9-2": "template",
+        "9-3": "template",
+        "9-5": "template"
+      },
+      "waves": {},
+      "unresolved": [],
+      "seconds": 0.3,
+      "log": {
+        "detectors": {
+          "generated": 0,
+          "valid": 0,
+          "found": 0
+        },
+        "edge": {
+          "skipped": true
+        },
+        "stress": {
+          "skipped": true
+        }
+      }
+    }
+  ],
+  "totals": {
+    "cells": 15,
+    "planner": 13,
+    "waves": 0
+  }
+}
