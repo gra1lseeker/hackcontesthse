@@ -62,7 +62,6 @@ def run(program: Program, data: str, time_s: float, mem_mb: int = 256,
     proc = subprocess.Popen(
         cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
         text=True, preexec_fn=_limits(mem_mb),
-        env={**os.environ, "PYTHONINTMAXSTRDIGITS": "0"},
     )
     try:
         out, err = proc.communicate(data, timeout=time_s)
