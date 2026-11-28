@@ -3,3 +3,6 @@ __pycache__/
 .env
 .secrets/
 work/
+countertests/
+.pytest_cache/
+.venv/

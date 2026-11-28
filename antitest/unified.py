@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import math
 import itertools
 import json
 import random
@@ -12,7 +13,8 @@ from tempfile import TemporaryDirectory
 from urllib.request import Request
 from zipfile import ZipFile
 
-from .agents import Proposal, interleave
+from .agents import Proposal, GeneratorAgent, ComplexityAgent
+from .portfolio import Portfolio, SpecialistModel
 from .contest import ContestBudget, ContestSearch
 from .hse import ContestTask, Pair, atomic_json, token
 from .models import IntegerDomain, Limits, Program, Seed, Task
@@ -128,15 +130,42 @@ class UnifiedSearch(ContestSearch):
         self.archived = tuple(archived)
         self.results = []
         self.inputs = set()
+        self.portfolio = Portfolio()
 
     def heuristics(self, offset=0):
-        extra = framework_proposals(self.task.seeds, self.budget.seed + offset)
-        archived = (Proposal(s, "archive_regression", "explicit task mapping") for s in self.archived)
-        yield from interleave((archived, super().heuristics(offset), extra))
+        seed = self.budget.seed + offset
+        streams = {
+            "baseline": super().heuristics(offset),
+            "archive": (Proposal(s, "archive_regression", "explicit task mapping") for s in self.archived),
+            "template": framework_proposals(self.task.seeds, seed),
+            "feedback": self.portfolio.feedback_cases(self.task),
+        }
+        if self.task.domain:
+            domain = self.task.domain
+            agent = GeneratorAgent()
+            streams.update(boundary=agent.edges(domain), exhaustive=agent.exhaustive(domain),
+                           random=agent.random_cases(domain, seed),
+                           stress=ComplexityAgent().proposals(domain))
+        yield from self.portfolio.schedule(streams, max_per_agent=max(32, self.budget.tests))
+
+    def witness(self, proposal, result, pair):
+        row = super().witness(proposal, result, pair)
+        if self.task.metadata.get("generated_references") and not any(
+            s.official and s.output is not None and s.input == row["input"]
+            for s in self.task.seeds
+        ):
+            row["provisional"] = True
+            row["oracle"] = "two_model_references"
+        if row["verdict"] == "TLE_LOCAL":
+            row["provisional"] = True
+        return row
 
     def score(self, proposal, index):
         pair = self.remaining.get("1")
         found = []
+        before = self.counts.copy()
+        first = self.first.get("1")
+        initial_count = len(self.results)
         save = self.save
         self.save = lambda name, row: found.append(row)
         try:
@@ -148,24 +177,23 @@ class UnifiedSearch(ContestSearch):
                 if row["input"] in self.inputs:
                     continue
                 self.inputs.add(row["input"])
-                if self.task.metadata.get("generated_references") and not any(
-                    s.official and s.output is not None and s.input == row["input"]
-                    for s in self.task.seeds
-                ):
-                    row["provisional"] = True
-                    row["oracle"] = "two_model_references"
-                if row["verdict"] == "TLE_LOCAL":
-                    row["provisional"] = True
+                if self.trusted_only and row["provisional"]:
+                    continue
                 self.results.append(row)
                 save(f"countertest-{len(self.results):03}.in", row)
                 break
             if pair is not None and found and len(self.results) < self.count:
                 self.remaining["1"] = pair
+            if first is not None:
+                self.first["1"] = first
+            verdicts = {key.rsplit(":", 1)[-1] for key, value in self.counts.items()
+                        if value > before.get(key, 0)}
+            self.portfolio.observe(proposal, verdicts, len(self.results) > initial_count)
 
 
 def solve(statement, target, *, references=(), validator=None, domain=None, official=(),
           comparison="unknown", checker=None, limits=None, time_assumed=True,
-          model=None, budget=None, count=5, archived=(), testlib=None):
+          model=None, budget=None, count=5, archived=(), testlib=None, trusted_only=False):
     if count < 1:
         raise ValueError("count must be positive")
     budget = budget or ContestBudget()
@@ -179,9 +207,10 @@ def solve(statement, target, *, references=(), validator=None, domain=None, offi
         runner = Runner(Path(tmp), testlib)
         runner.deadline = started + budget.seconds
         if generated and model:
+            reference_deadline = min(runner.deadline, started + budget.seconds * 0.4)
             for style in ("direct mathematical definition", "independent exhaustive or alternative formulation"):
                 try:
-                    ref = independent_reference(model, statement, official, runner.deadline, style)
+                    ref = independent_reference(model, statement, official, reference_deadline, style)
                     if ref == target or ref in refs:
                         raise ValueError("duplicate reference")
                     runner.prepare(ref)
@@ -205,17 +234,23 @@ def solve(statement, target, *, references=(), validator=None, domain=None, offi
                     limits, domain, comparison, validator, checker,
                     metadata={"generated_references": generated, "local_time_assumed": time_assumed})
         # A model-derived oracle requires agreement of two distinct programs, not just one.
-        effective = replace(budget, seconds=remaining, min_references=2 if generated else min(2, len(refs)))
+        effective = replace(budget, seconds=remaining, min_references=2 if generated else max(1, min(2, len(refs))))
+        specialist = SpecialistModel(model) if model else None
         search = UnifiedSearch(ContestTask(task, (Pair("1", target),)), runner, effective,
-                               model, set(), lambda name, row: None, trusted_only=False,
+                               specialist, set(), lambda name, row: None, trusted_only=trusted_only,
                                count=count, archived=archived)
         report = search.run()
-        report.update(reference_errors=errors, reference_count=len(refs), generated_references=generated)
+        report.update(reference_errors=errors, reference_count=len(refs), generated_references=generated,
+                      agent_stats=search.portfolio.report(),
+                      specialist_history=specialist.history if specialist else [],
+                      trusted_count=sum(not r["provisional"] for r in search.results),
+                      provisional_count=sum(r["provisional"] for r in search.results))
         return {"countertests": search.results, "report": report}
 
 
-def main():
-    p = argparse.ArgumentParser(description="Statement + solution -> countertests (Python/C++17)")
+def configure(p):
+    """Shared arguments for python -m antitest solve and the legacy module."""
+
     p.add_argument("statement", type=Path)
     p.add_argument("solution", type=Path, help="solution under test, not the trusted oracle")
     p.add_argument("--reference", action="append", type=Path, default=[])
@@ -231,19 +266,30 @@ def main():
     p.add_argument("--tests", type=int, default=120)
     p.add_argument("--count", type=int, default=5)
     p.add_argument("--seconds", type=float, default=120)
-    p.add_argument("--rounds", type=int, default=3)
+    p.add_argument("--rounds", type=int, default=4)
+    p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--max-tokens", type=int, default=4096)
+    p.add_argument("--qwen-timeout", type=float, default=40)
+    p.add_argument("--trusted-only", action="store_true", help="exclude model-derived or local-time witnesses")
     p.add_argument("--time-ms", type=int, help="official limit; otherwise local TLE is not claimed")
     p.add_argument("--memory-mb", type=int, default=256)
     p.add_argument("--out", type=Path, default=Path("countertests"))
-    a = p.parse_args()
-    if min(a.tests, a.count, a.seconds) <= 0 or a.rounds < 0:
-        p.error("positive tests/count/seconds and nonnegative rounds required")
+    p.set_defaults(function=run)
+
+
+def run(a):
+    if (min(a.tests, a.count, a.seconds, a.max_tokens, a.qwen_timeout) <= 0
+            or not math.isfinite(a.seconds) or not math.isfinite(a.qwen_timeout) or a.rounds < 0):
+        raise ValueError("positive finite budgets and nonnegative rounds required")
+    if a.out.exists() and (not a.out.is_dir() or any(a.out.iterdir())):
+        raise ValueError("output must be a new or empty directory; choose --out")
     if bool(a.seed_archive) != bool(a.archive_task):
-        p.error("--seed-archive and --archive-task must be used together")
+        raise ValueError("--seed-archive and --archive-task must be used together")
     key = None if a.offline else token(None)
     if not a.offline and not key:
-        p.error("set TEAM_API_KEY or HACK_TOKEN, or use --offline")
-    policy = json.loads(a.policy.read_text()) if a.policy else {}
+        raise ValueError("set TEAM_API_KEY or HACK_TOKEN, or use --offline")
+    from .learning import read_policy
+    policy = read_policy(a.policy) if a.policy else {}
     model = Qwen(key, profile=policy.get("profile", "balanced"), bank=policy.get("examples", ())) if key else None
     archived = tuple(archive_inputs(a.seed_archive, a.archive_task)) if a.seed_archive else ()
     explicit_samples = tuple(Seed(s["input"], s.get("output"), "provided", True)
@@ -256,13 +302,25 @@ def main():
                    official=explicit_samples, comparison=a.comparison,
                    limits=Limits(a.time_ms or 1500, a.memory_mb), time_assumed=a.time_ms is None,
                    model=model, count=a.count, archived=archived,
-                   budget=ContestBudget(tests=a.tests, seconds=a.seconds, rounds=a.rounds),
+                   trusted_only=a.trusted_only,
+                   budget=ContestBudget(tests=a.tests, seconds=a.seconds, rounds=a.rounds,
+                                        seed=a.seed, max_tokens=a.max_tokens, qwen_timeout=a.qwen_timeout),
                    testlib=Path("tools/testlib.h").resolve() if Path("tools/testlib.h").is_file() else None)
     a.out.mkdir(parents=True, exist_ok=True)
     for i, row in enumerate(result["countertests"], 1):
         (a.out / f"countertest-{i:03}.in").write_text(row["input"], encoding="utf-8")
     atomic_json(a.out / "report.json", result)
     print(json.dumps(result, ensure_ascii=False, indent=2))
+
+
+def main():
+    p = argparse.ArgumentParser(description="Statement + solution -> countertests (Python/C++17)")
+    configure(p)
+    a = p.parse_args()
+    try:
+        run(a)
+    except (OSError, ValueError, TypeError, KeyError, RuntimeError) as error:
+        p.exit(2, f"antitest: {error}\n")
 
 
 if __name__ == "__main__":

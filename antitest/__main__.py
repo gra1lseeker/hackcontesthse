@@ -224,6 +224,8 @@ def seconds(value: str) -> float:
 def main() -> int:
     root = argparse.ArgumentParser(prog="antitest", description=__doc__)
     command = root.add_subparsers(required=True, dest="action")
+    from . import unified
+    unified.configure(command.add_parser("solve", help="statement + solution -> countertests"))
     ingest = command.add_parser("normalize", help="unify exported datasets into JSONL")
     ingest.add_argument("--format", required=True, choices=(*datasets.ADAPTERS, "native", "mapped"))
     ingest.add_argument("--input", type=Path, action="append", required=True)
