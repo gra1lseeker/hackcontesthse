@@ -1,0 +1,117 @@
+"""Итоговый прогон: наш планировщик с адаптером плюс волновой добор из ветки RAG."""
+from __future__ import annotations
+
+import argparse
+import json
+import time
+from pathlib import Path
+
+from agent import adapters, checkers, constraints, llm, models, planner, runner, validators_agent, waves
+from agent.llm import Client
+
+import validators
+
+
+def pending_map(task: models.Task, unresolved: list[str]) -> dict:
+    by_stem = {program.path.stem: program for program in task.candidates}
+    result = {}
+    for cell in unresolved:
+        stem = f"{task.tid}-{cell.split('-')[-1]}"
+        if stem in by_stem:
+            result[cell] = by_stem[stem]
+    return result
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--problems", default=str(Path.home() / "Downloads/problems"))
+    parser.add_argument("--tasks", default="")
+    parser.add_argument("--planner-seconds", type=float, default=60.0)
+    parser.add_argument("--waves-seconds", type=float, default=60.0)
+    parser.add_argument("--budget", type=int, default=150)
+    parser.add_argument("--out", default="best_out")
+    parser.add_argument("--no-hand-validators", action="store_true",
+                        help="строить валидатор моделью, как на закрытых задачах")
+    args = parser.parse_args()
+
+    client = Client.from_env()
+    if not client.available():
+        print("нет ключа модели")
+        return 2
+
+    root = Path(args.problems)
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    task_ids = ([int(item) for item in args.tasks.split(",")] if args.tasks
+                else sorted(int(p.name) for p in root.iterdir() if p.is_dir() and p.name.isdigit()))
+
+    totals = {"cells": 0, "planner": 0, "waves": 0}
+    rows = []
+    for tid in task_ids:
+        task = models.load(root / str(tid))
+        adapter = None
+        path = Path("llm_out") / f"{tid}-adapter.py"
+        if path.exists():
+            candidate = adapters.ModuleAdapter.load(path)
+            if adapters.selfcheck(candidate, task)["ok"]:
+                adapter = candidate
+        if adapter is None:
+            try:
+                generated = checkers.extract(llm.generate_adapter(task, client))
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(generated, encoding="utf-8")
+                candidate = adapters.ModuleAdapter.load(path)
+                if adapters.selfcheck(candidate, task)["ok"]:
+                    adapter = candidate
+                print(f"задача {tid}: адаптер сгенерирован моделью")
+            except Exception as error:  # noqa: BLE001
+                print(f"задача {tid}: адаптер не сгенерирован — {type(error).__name__}")
+        low, high = constraints.bounds(task.statement)
+        guard = constraints.RangeGuard(low, high)
+        known = getattr(validators, "VALIDATORS", {})
+        if tid in known and not args.no_hand_validators:
+            validator = lambda text, tid=tid: validators.validate(tid, text)[0]
+        else:
+            built = validators_agent.build_validator(task, client, out / f"val{tid}", log=print)
+            validator = ((lambda text, program=built: runner.run(program, text, 6.0, 256).verdict == "OK")
+                         if built is not None else None)
+            print(f"задача {tid}: валидатор {'построен моделью' if built else 'НЕ построен'}")
+            if validator is None:
+                continue
+        checker = None
+        if checkers.multiple_answers(task, client):
+            checker = checkers.build_checker(task, client, out / f"val{tid}")
+            print(f"задача {tid}: чекер {'построен' if checker else 'не построен'}")
+        started = time.monotonic()
+        outcome = planner.search(task, args.budget, args.planner_seconds, 0, "aggressive",
+                                 adapter, guard, checker=checker, validator=validator)
+        planner_hits = {hit.cell: hit.strategy for hit in outcome.hits}
+        pending = pending_map(task, outcome.unresolved)
+        wave_hits, log = waves.collect(task, pending, client, validator, args.waves_seconds,
+                                       out / f"gen{tid}", checker=checker)
+        extra = {hit.cell: hit.strategy for hit in wave_hits}
+        cells = len(planner_hits) + len(extra)
+        totals["cells"] += len(task.candidates)
+        totals["planner"] += len(planner_hits)
+        totals["waves"] += len(extra)
+        cells_dir = out / "cells"
+        cells_dir.mkdir(exist_ok=True)
+        for hit in outcome.hits:
+            (cells_dir / f"{hit.cell}.in").write_text(hit.data, encoding="utf-8")
+        for hit in wave_hits:
+            (cells_dir / f"{hit.cell}.in").write_text(hit.data, encoding="utf-8")
+        rows.append({"tid": tid, "cells": cells, "planner": planner_hits, "waves": extra,
+                     "unresolved": [cell for cell in outcome.unresolved if cell not in extra],
+                     "seconds": round(time.monotonic() - started, 1), "log": log})
+        print(f"задача {tid}: {cells}/{len(task.candidates)} за {time.monotonic() - started:.0f} с "
+              f"(планировщик {len(planner_hits)}, волны {len(extra)})")
+
+    (out / "results.json").write_text(json.dumps({"rows": rows, "totals": totals},
+                                                 ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"итого: {totals['planner'] + totals['waves']}/{totals['cells']} клеток "
+          f"(планировщик {totals['planner']}, волны {totals['waves']})")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
