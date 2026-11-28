@@ -15,7 +15,7 @@ from .retry import LLMUnavailable, too_large
 from .runner import MAX_INPUT_BYTES, BuildError, Runner
 
 FAILURES = frozenset({"WA", "RE", "TLE_LOCAL"})
-CODE_BLOCK_RE = re.compile(r"```(?:python|py)?\s*\n(.*?)```", re.S | re.I)
+CODE_BLOCK_RE = re.compile(r"```(?:python3?|py)?\s*\n(.*?)(?:```|$)", re.S | re.I)
 JSON_OBJ_RE = re.compile(r"\{.*\}", re.S)
 
 
@@ -151,7 +151,7 @@ def build_validator(task: Task, runner: Runner, board: Blackboard, *, calibrate:
         reply = llm.chat(
             [{"role": "system", "content": prompts.VALIDATOR_SYSTEM}, {"role": "user", "content": msg}],
             role="validator",
-            max_tokens=1400,
+            max_tokens=2000,
         )
         code = extract_python_code(reply)
         syn_err = _check_python_syntax(code)

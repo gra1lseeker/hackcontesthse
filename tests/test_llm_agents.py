@@ -11,6 +11,7 @@ class LlmAgentsParsingTests(unittest.TestCase):
     def test_extract_python_code(self):
         raw = "Вот код:\n```python\nprint(1 + 2)\n```\nГотово."
         self.assertEqual(llm_agents.extract_python_code(raw), "print(1 + 2)\n")
+        self.assertEqual(llm_agents.extract_python_code("```python3\nprint(42)\n```"), "print(42)\n")
 
     def test_parse_json_object(self):
         raw = 'Ответ:\n```json\n{"multiple_answers": true, "reason": "любой"}\n```'

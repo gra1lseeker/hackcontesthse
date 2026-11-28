@@ -97,14 +97,15 @@ def main(argv: list[str] | None = None) -> int:
 
     selected = {t.strip() for t in args.tasks.split(",") if t.strip()}
     max_cands = args.max_candidates if args.max_candidates > 0 else (0 if args.problems_dir.is_dir() else 5)
-    problems = load_problems_input(
+    all_problems = load_problems_input(
         args.problems_dir,
         max_tasks=0 if selected else args.max_tasks,
         max_candidates=max_cands,
         split=args.split,
     )
+    problems = all_problems
     if selected:
-        problems = [(t, c) for t, c in problems if t.id in selected or any(t.id.endswith(s) for s in selected)]
+        problems = [(t, c) for t, c in all_problems if t.id in selected or any(t.id.endswith(s) for s in selected)]
         if args.max_tasks > 0:
             problems = problems[: args.max_tasks]
 
@@ -124,7 +125,7 @@ def main(argv: list[str] | None = None) -> int:
         if found_inputs:
             print(f"Подхвачено из witnesses/: {len(found_inputs)} решений")
 
-    total_targets = sum(len(c) for _, c in problems)
+    total_targets = sum(len(c) for _, c in (all_problems if (args.resume and selected) else problems))
     zip_path = out_dir / "submission.zip"
 
     with TemporaryDirectory(prefix="antitest-hack-") as tmp, Blackboard(out_dir / "trace.sqlite") as board:
