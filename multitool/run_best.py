@@ -6,7 +6,13 @@ import json
 import time
 from pathlib import Path
 
-from agent import adapters, checkers, constraints, llm, models, planner, runner, validators_agent, waves
+from agent import adapters, checkers, constraints, llm, models, planner, rag, runner, validators_agent, waves
+
+
+def rag_db_hints(db, task) -> str:
+    cards = db.search(task.statement, "", top_k=4)
+    db.record_shown([card.id for card in cards])
+    return rag.format_hints(cards)
 from agent.llm import Client
 
 import validators
@@ -30,6 +36,8 @@ def main() -> int:
     parser.add_argument("--waves-seconds", type=float, default=60.0)
     parser.add_argument("--budget", type=int, default=150)
     parser.add_argument("--out", default="best_out")
+    parser.add_argument("--adapters", default="llm_out",
+                        help="каталог готовых адаптеров; пустой — генерировать моделью")
     parser.add_argument("--no-hand-validators", action="store_true",
                         help="строить валидатор моделью, как на закрытых задачах")
     args = parser.parse_args()
@@ -50,14 +58,25 @@ def main() -> int:
     for tid in task_ids:
         task = models.load(root / str(tid))
         adapter = None
-        path = Path("llm_out") / f"{tid}-adapter.py"
+        path = Path(args.adapters) / f"{tid}-adapter.py"
         if path.exists():
             candidate = adapters.ModuleAdapter.load(path)
             if adapters.selfcheck(candidate, task)["ok"]:
                 adapter = candidate
         if adapter is None:
             try:
-                generated = checkers.extract(llm.generate_adapter(task, client))
+                hints = ""
+                try:
+                    from agent.rag_db import RagDB
+                    with RagDB(Path("rag.sqlite")) as db:
+                        hints = rag_db_hints(db, task)
+                except Exception:  # noqa: BLE001
+                    hints = ""
+                messages = llm.adapter_prompt(task)
+                if hints:
+                    messages = messages + [{"role": "user",
+                                            "content": f"Подсказки каталога багов:\n{hints}"}]
+                generated = checkers.extract(client.chat(messages, 0.2, 2400))
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(generated, encoding="utf-8")
                 candidate = adapters.ModuleAdapter.load(path)
@@ -75,9 +94,14 @@ def main() -> int:
             built = validators_agent.build_validator(task, client, out / f"val{tid}", log=print)
             validator = ((lambda text, program=built: runner.run(program, text, 6.0, 256).verdict == "OK")
                          if built is not None else None)
-            print(f"задача {tid}: валидатор {'построен моделью' if built else 'НЕ построен'}")
-            if validator is None:
-                continue
+            if built is None:
+                def fallback(text, task=task):
+                    result = runner.run(task.correct, text, task.limits.time_s, task.limits.memory_mb)
+                    return result.verdict == "OK" and result.elapsed <= task.limits.time_s
+                validator = fallback
+                print(f"задача {tid}: валидатор моделью не построен, беру запасной по эталону")
+            else:
+                print(f"задача {tid}: валидатор построен моделью")
         checker = None
         if checkers.multiple_answers(task, client):
             checker = checkers.build_checker(task, client, out / f"val{tid}")
