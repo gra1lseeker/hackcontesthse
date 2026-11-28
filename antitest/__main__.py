@@ -283,7 +283,7 @@ def main() -> int:
     hack_pack.add_argument("--split", default="")
     hack_pack.add_argument("--testlib", type=Path, default=None)
     hack_pack.add_argument("--check-controls", action="store_true")
-    hack_pack.add_argument("--stress-count", type=int, default=80)
+    hack_pack.add_argument("--stress-count", type=int, default=150)
     hack_pack.add_argument("--max-rounds", type=int, default=2)
     hack_pack.add_argument("--per-task-seconds", type=float, default=240.0)
     hack_pack.add_argument("--token-budget", type=int, default=0)

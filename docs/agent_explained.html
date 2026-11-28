@@ -116,10 +116,10 @@
       а наш код прогоняет их десятки и сотни раз в изолированной песочнице Linux против авторского эталона.
     </p>
     <div class="kpis">
-      <div class="kpi ok"><b>40 / 50</b><span>взломано по 10 задачам хакатона в <code>merged_qwen</code> (80%)</span></div>
+      <div class="kpi ok"><b>45 / 50</b><span>взломано по 10 задачам хакатона в <code>merged_qwen</code> (90%)</span></div>
       <div class="kpi ok"><b>25 / 30</b><span>честный бенчмарк Codeforces (83.3%, без <code>private_tests</code>)</span></div>
       <div class="kpi"><b>95</b><span>карточек-гипотез в RAG (51 TLE из STAB + 44 бага)</span></div>
-      <div class="kpi ok"><b>46 / 46</b><span>автотестов (unit + Bubblewrap + CF) проходят до старта</span></div>
+      <div class="kpi ok"><b>47 / 47</b><span>автотестов (unit + Bubblewrap + CF) проходят до старта</span></div>
     </div>
   </div>
 </header>
@@ -169,8 +169,8 @@
           <small>1 вызов LLM на задачу → 16 вариантов (<code>n=1</code>, max, нули, равные, отсортированные, противоречия). Закрывает <b>45% всех взломов</b>.</small>
         </div>
         <div class="node free">
-          <b>Волна 2: Стресс <code>stress_gen</code></b>
-          <small>Лениво (1 вызов LLM, только если кто-то выжил) → 80 случайных валидных тестов малого/среднего размера. Без лишних токенов.</small>
+          <b>Волна 2: Прогрессивный <code>stress_gen</code> (<code>size=1..20</code>)</b>
+          <small>Общий батч-прогон <code>sweep_shared_waves()</code> на все кандидаты сразу: <code>selfcheck</code> на 10 входах + авторемонт → до 150 валидных тестов с растущим масштабом <code>size=1..20</code>.</small>
         </div>
       </div>
 
@@ -211,21 +211,20 @@
   <div class="wrap grid2">
     <div>
       <h2>2. Что реально приносит взломы</h2>
-      <p class="sub">Итоговая разбивка по всем <b>40 взломам из 50</b> в прогоне <code>work/merged_qwen</code> (задачи 1–10 полностью).</p>
+      <p class="sub">Итоговая разбивка по всем <b>45 взломам из 50 (90%)</b> в прогоне <code>work/merged_qwen</code> (5 задач закрыты 5/5, остальные 5 — ровно 4/5).</p>
       <div class="bars" id="chart-strat"></div>
       <p class="sub" style="margin-top:14px;font-size:13.5px">
-        <b>Главный вывод для защиты:</b> дешёвые слои (<code>framework_template</code> + <code>wave1_edge</code> + <code>wave2_stress</code> + <code>cross</code>) дают <b>38 из 40</b> взломов,
-        а на самых сложных целях (ДП в <code>4-5</code> и граф 10<sup>5</sup> рёбер в <code>8-3</code> + кросс-TLE на <code>8-4</code>) добирает <code>analyst</code> с RAG!
+        <b>Главный вывод для защиты:</b> дешёвые волны 0–2 и кросс-взлом закрывают <b>42 из 45</b> взломов (93%),
+        а на самых хитрых целях (<code>1-2</code>, ДП в <code>4-5</code>, граф 10<sup>5</sup> рёбер в <code>8-3</code> + кросс-TLE <code>8-4</code>) добирает <code>analyst</code> с RAG!
       </p>
     </div>
 
     <div>
       <h2>3. Куда уходят токены LLM</h2>
-      <p class="sub">Детализация по ролям на доборе 12 выживших решений (<code>work/merged_qwen/report.json</code>): 59 вызовов LLM, 91 701 prompt + 56 561 completion = <b>148 262 токенов</b>.</p>
+      <p class="sub">Детализация последнего добора (<code>40 → 45/50</code>, <code>work/merged_qwen/report.json</code>): всего 29 вызовов LLM, 44 350 prompt + 37 733 completion = <b>82 083 токенов</b>.</p>
       <div class="bars" id="chart-tokens"></div>
       <p class="sub" style="margin-top:14px;font-size:13.5px">
-        <b>Почему экономия сработала:</b> детектор чекера потратил <b>0 токенов</b> на 8 из 10 задач, а <code>stress_gen</code> стоит ~1 250 токенов на задачу за 80 тестов.
-        Почти половина расхода (48%) идёт в <code>analyst</code> на самые упрямые задачи.
+        <b>Почему экономия сработала:</b> общий проход <code>sweep_shared_waves</code> (150 тестов с <code>size=1..20</code>) с <code>selfcheck</code> обошёлся всего в 18.5k токенов и принес +4 клетки (<code>3-3, 3-4, 3-5, 6-1</code>), а <code>analyst</code> добил <code>1-2</code>.
       </p>
     </div>
   </div>
@@ -233,8 +232,8 @@
 
 <section>
   <div class="wrap">
-    <h2>4. Карта 50 клеток (итог пакета хакатона: 40 / 50 = 80%)</h2>
-    <p class="sub">После фикса валидатора на 10<sup>5</sup> рёбрах и 4 МБ вывода генератора задача №8 дала <code>8-3 (WA)</code> и первый боевой <code>8-4 (TLE_LOCAL)</code> на графе-цепи 1.17 МБ.</p>
+    <h2>4. Карта 50 клеток (итог пакета хакатона: 45 / 50 = 90%)</h2>
+    <p class="sub">5 задач полностью закрыты (<b>№1, №4, №5, №6, №10 — 5/5</b>), остальные 5 закрыты на <b>4/5</b> (остались только <code>2-5, 3-2, 7-5, 8-5, 9-3</code>).</p>
     <div class="matrix" id="matrix50"></div>
   </div>
 </section>
@@ -298,30 +297,32 @@
 
 <section>
   <div class="wrap">
-    <h2>8. Почему 10 клеток выжили и что мы уже починили (разбор для защиты)</h2>
-    <p class="sub">Анализ <code>trace.sqlite</code> и кэша ответов Qwen выявил конкретные системные ограничения и доказал эффект наших исправлений.</p>
+    <h2>8. Эволюция качества (38 → 40 → 45 / 50) и разбор последних 5 клеток</h2>
+    <p class="sub">Каждое архитектурное улучшение проверялось на реальных прогонах без ручных костылей под открытые задачи.</p>
     <div class="grid3">
       <div class="card ok">
-        <span class="tag ok">Доказано на практике · 38 → 40</span>
+        <span class="tag ok">Итерация 1 · 38 → 40 / 50</span>
         <h3>Граф 1.17 МБ сломал <code>8-3</code> (WA) и <code>8-4</code> (TLE)</h3>
         <p style="font-size:14px;color:var(--muted);margin:0">
-          После запрета <code>sys.stdin</code> в генераторах (<code>_check_generator_syntax</code>), поднятия вывода до 4 МБ и перехода на итеративный DSU/BFS в <code>validator.py</code>,
-          агент сгенерировал цепь на 100 000 вершин (1.17 МБ) и одним выстрелом пробил <code>8-3</code> (WA) и <code>8-4</code> (<code>TLE_LOCAL</code>).
+          Запрет <code>sys.stdin</code> в генераторах (<code>_check_generator_syntax</code>), лимит вывода 4 МБ и итеративный DSU/BFS в <code>validator.py</code>
+          позволили сгенерировать цепь на 100 000 вершин (1.17 МБ) и пробить <code>8-3</code> (WA) + <code>8-4</code> (<code>TLE_LOCAL</code>).
         </p>
       </div>
-      <div class="card hot">
-        <span class="tag hot">Баг-фикс · Валидаторы CF и HSE</span>
-        <h3>Лишние токены, <code>```python3</code> и запросы</h3>
+      <div class="card ok">
+        <span class="tag ok">Итерация 2 · 40 → 45 / 50 (90%)</span>
+        <h3><code>size=1..20</code> + <code>selfcheck</code> + чекер оптимальности</h3>
         <p style="font-size:14px;color:var(--muted);margin:0">
-          Добавили бесплатную пробу с лишними токенами при проверке валидатора (убрала FP на <code>1549D-2</code>), починили парсер <code>```python3</code> (<code>1548E</code>) и добавили строчный режим валидации для задач с запросами (<code>1549C</code>).
+          Перенесли лучшие идеи из эксперимента тиммейта в наш строгий контур: прогрессивный стресс с саморемонтом, общий батч <code>sweep_shared_waves</code> и симуляционный <code>checker.py</code>.
+          Итог за 29 вызовов: <b>+5 клеток</b> (<code>1-2, 3-3, 3-4, 3-5, 6-1</code>) и 5 полностью закрытых задач!
         </p>
       </div>
       <div class="card">
-        <span class="tag warn">Оставшиеся 10 клеток · Предел</span>
-        <h3>Задача №3, <code>2-5</code> (O2) и редкие WA</h3>
+        <span class="tag warn">Оставшиеся 5 клеток · Предел</span>
+        <h3><code>2-5</code>, <code>3-2</code>, <code>7-5</code>, <code>8-5</code>, <code>9-3</code></h3>
         <p style="font-size:14px;color:var(--muted);margin:0">
-          В №3 «Файловый менеджер» нужен чекер оптимальности, а <code>3-2.cpp</code> падает лишь от <code>std::sort</code> с <code>&lt;=</code> (&gt;16 равных строк).
-          <code>2-5.cpp</code> (10<sup>9</sup> делений) под <code>-O2</code> иногда укладывается в 2 с; а <code>6-1</code>/<code>7-5</code>/<code>8-5</code>/<code>9-3</code> требуют 3+ согласованных параметров.
+          <code>2-5.cpp</code> (10<sup>9</sup> делений) и <code>8-5</code> под C++ <code>-O2</code> пограничны по локальному лимиту 2 с;
+          <code>3-2.cpp</code> падает лишь от <code>std::sort</code> с нестрогим <code>&lt;=</code> (&gt;16 равных строк);
+          <code>7-5</code> и <code>9-3</code> — тонкие комбинаторно-алгебраические баги.
         </p>
       </div>
     </div>
@@ -353,36 +354,36 @@
   const strat = [
     ["wave1_edge (края)", 16, "ok"],
     ["cross (кросс-взлом)", 11, "purple"],
-    ["wave2_stress (стресс)", 7, ""],
-    ["framework_template (шаблоны)", 4, "ok"],
-    ["wave3 (аналитик + RAG)", 2, "hot"]
+    ["wave2_stress (size=1..20)", 10, ""],
+    ["framework_template (шаблоны)", 5, "ok"],
+    ["wave3 (аналитик + RAG)", 3, "hot"]
   ];
   const maxS = 16;
   document.getElementById("chart-strat").innerHTML = strat.map(([name, val, cls]) =>
-    `<div class="bar-row"><div>${name}</div><div class="bar-track"><div class="bar-fill ${cls}" style="width:${val/maxS*100}%"></div></div><div class="bar-val">${val} (${Math.round(val/40*100)}%)</div></div>`
+    `<div class="bar-row"><div>${name}</div><div class="bar-track"><div class="bar-fill ${cls}" style="width:${val/maxS*100}%"></div></div><div class="bar-val">${val} (${Math.round(val/45*100)}%)</div></div>`
   ).join("");
 
   const roles = [
-    ["analyst (волна 3)", 71633, "hot"],
-    ["validator (валидатор)", 23750, "ok"],
-    ["tle_agent (STAB)", 19454, "purple"],
-    ["edge_gen (волна 1)", 16231, "ok"],
-    ["stress_gen (волна 2)", 9996, ""],
-    ["checker (авто-чекер)", 7198, "warn"]
+    ["analyst (волна 3)", 40813, "hot"],
+    ["stress_gen (+ selfcheck)", 18503, ""],
+    ["validator (валидатор)", 8634, "ok"],
+    ["tle_agent (STAB)", 7835, "purple"],
+    ["checker (авто-чекер)", 4228, "warn"],
+    ["edge_gen (волна 1)", 2070, "ok"]
   ];
-  const totR = 148262;
+  const totR = 82083;
   document.getElementById("chart-tokens").innerHTML = roles.map(([name, val, cls]) =>
     `<div class="bar-row"><div>${name}</div><div class="bar-track"><div class="bar-fill ${cls}" style="width:${Math.max(val/totR*100, val?3:0)}%"></div></div><div class="bar-val">${(val/1000).toFixed(1)}k</div></div>`
   ).join("");
 
   // Карта 50 клеток: [задача][1..5] -> [класс, подпись]
   const data = {
-    1: [["win","tpl"],["miss","NO_RES"],["win-cross","cross"],["win","edge"],["win","edge"]],
+    1: [["win","tpl"],["win-llm","w3·r1"],["win-cross","cross"],["win","edge"],["win","edge"]],
     2: [["win","tpl"],["win-cross","cross"],["win-cross","cross"],["win","edge"],["miss","NO_RES"]],
-    3: [["win","edge·RE"],["miss","NO_RES"],["miss","NO_RES"],["miss","NO_RES"],["miss","NO_RES"]],
+    3: [["win","edge·RE"],["miss","NO_RES"],["win","stress"],["win","tpl"],["win","stress"]],
     4: [["win","edge"],["win-cross","cross"],["win","edge"],["win","edge"],["win-llm","w3·r2"]],
     5: [["win","edge"],["win","edge"],["win","stress"],["win-cross","cross"],["win-cross","cross"]],
-    6: [["miss","NO_RES"],["win","edge"],["win","edge"],["win","edge"],["win","stress"]],
+    6: [["win","stress"],["win","edge"],["win","edge"],["win","edge"],["win","stress"]],
     7: [["win","tpl"],["win","stress"],["win","stress"],["win-cross","cross"],["miss","NO_RES"]],
     8: [["win","edge"],["win","stress"],["win-llm","w3·r1"],["win-cross","cross·TLE"],["miss","NO_RES"]],
     9: [["win","stress"],["win","edge·RE"],["miss","NO_RES"],["win-cross","cross·RE"],["win-cross","cross·RE"]],

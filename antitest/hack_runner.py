@@ -12,7 +12,7 @@ from tempfile import TemporaryDirectory
 from . import llm
 from .blackboard import Blackboard
 from .hackathon_io import load_problems_input, pack_counterexamples_zip
-from .llm_agents import FAILURES, attack_candidate, prepare_task_session
+from .llm_agents import FAILURES, attack_candidate, prepare_task_session, sweep_shared_waves
 from .oracle import OracleAgent
 from .retry import LLMUnavailable, too_large
 from .runner import Runner
@@ -83,7 +83,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--split", default="", help="Фильтр split для JSONL (train/dev/test)")
     parser.add_argument("--testlib", type=Path, default=None, help="Путь к testlib.h для C++ валидаторов/чекеров")
     parser.add_argument("--check-controls", action="store_true", help="Отложить 1 AC-эталон в контроль и проверять найденные тесты на FP")
-    parser.add_argument("--stress-count", type=int, default=80, help="Сколько стресс-тестов на решение (0 токенов)")
+    parser.add_argument("--stress-count", type=int, default=150, help="Сколько стресс-тестов (size=1..20) на задачу (0 доп. токенов)")
     parser.add_argument("--max-rounds", type=int, default=2, help="Число раундов цикла доработки LLM")
     parser.add_argument("--per-task-seconds", type=float, default=240.0, help="Бюджет времени на задачу, сек")
     parser.add_argument("--token-budget", type=int, default=0, help="Мягкий лимит токенов (prompt+completion) на прогон, 0=без лимита")
@@ -161,8 +161,31 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  validator={'ok' if session.task.validator else 'NONE'}, comparison={session.task.comparison}")
 
             oracle = OracleAgent(session.task, runner, min_references=1)
+            pending_names = [name for name in candidates if name not in found_inputs]
+            shared_deadline = min(task_deadline, time.monotonic() + min(90.0, args.per_task_seconds * 0.45))
+            shared_hits, shared_seen, shared_history = sweep_shared_waves(
+                session,
+                pending_names,
+                oracle,
+                stress_count=args.stress_count,
+                deadline=shared_deadline,
+            )
+            for cand_name in pending_names:
+                if cand_name not in shared_hits:
+                    continue
+                res = shared_hits[cand_name]
+                res["task_id"] = task.id
+                if res["status"] in FAILURES and "input" in res:
+                    if control_prog is not None:
+                        res["control_verdict"] = oracle.judge(res["input"], control_prog).verdict
+                    found_inputs[cand_name] = res["input"]
+                    (witnesses_dir / f"{cand_name}.in").write_text(res["input"], encoding="utf-8")
+                results.append(res)
+                ctrl_note = f", control={res['control_verdict']}" if "control_verdict" in res else ""
+                print(f"  [{cand_name}] -> {res['status']} ({res.get('strategy')}, {res.get('elapsed_ms')} мс{ctrl_note})")
+
             for cand_name in candidates:
-                if cand_name in found_inputs:
+                if cand_name in found_inputs or cand_name in shared_hits:
                     continue
                 try:
                     res = attack_candidate(
@@ -171,6 +194,9 @@ def main(argv: list[str] | None = None) -> int:
                         stress_count=args.stress_count,
                         max_rounds=args.max_rounds,
                         deadline=task_deadline,
+                        skip_shared_waves=True,
+                        initial_seen=shared_seen,
+                        initial_history=shared_history,
                     )
                 except Exception as exc:  # noqa: BLE001
                     if isinstance(exc, LLMUnavailable) or too_large(exc):

@@ -311,6 +311,8 @@ def _run_generator_batch(
     seen: set[str],
     board: Blackboard,
     strategy: str,
+    *,
+    pass_size: bool = False,
 ) -> tuple[str | None, Judgement | None, dict]:
     stats: dict = {
         "generated": 0,
@@ -322,7 +324,8 @@ def _run_generator_batch(
         "pass_sample": "",
     }
     for idx in range(count):
-        exec_res = runner.run(gen, TOOL_LIMITS, args=(str(idx),), output_limit=MAX_INPUT_BYTES)
+        run_args = (str(idx), str(1 + (idx % 20))) if pass_size else (str(idx),)
+        exec_res = runner.run(gen, TOOL_LIMITS, args=run_args, output_limit=MAX_INPUT_BYTES)
         if exec_res.status != "ok" or not exec_res.stdout.strip():
             continue
         test_input = exec_res.stdout if exec_res.stdout.endswith("\n") else exec_res.stdout + "\n"
@@ -391,16 +394,188 @@ def prepare_task_session(
     return TaskSession(task=task, candidates=candidates, runner=runner, board=board, edge_gen=edge_gen)
 
 
-def _ensure_stress_gen(session: TaskSession) -> Program | None:
+def _selfcheck_stress_gen(
+    gen: Program,
+    task: Task,
+    runner: Runner,
+    oracle: OracleAgent,
+    probes: int = 10,
+) -> tuple[int, str]:
+    """Проверяет stress_gen на малых/средних size=1..10 через валидатор и эталон."""
+    ok_count = 0
+    first_err = ""
+    ref = task.references[0] if task.references else None
+    for i in range(probes):
+        size = 1 + (i % 10)
+        res = runner.run(gen, TOOL_LIMITS, args=(str(i), str(size)), output_limit=MAX_INPUT_BYTES)
+        if res.status != "ok" or not res.stdout.strip():
+            if not first_err:
+                first_err = f"seed={i}, size={size}: скрипт упал ({res.status}): {res.stderr[:180]}"
+            continue
+        inp = res.stdout if res.stdout.endswith("\n") else res.stdout + "\n"
+        valid, reason = oracle.validate(inp)
+        if not valid:
+            if not first_err:
+                first_err = f"seed={i}, size={size}: валидатор отклонил ({reason}): {inp[:140]!r}"
+            continue
+        if ref is not None:
+            ref_res = runner.run(ref, task.limits, inp)
+            if ref_res.status != "ok":
+                if not first_err:
+                    first_err = f"seed={i}, size={size}: эталон упал ({ref_res.status}) на входе {inp[:140]!r}"
+                continue
+        ok_count += 1
+    return ok_count, first_err
+
+
+def _ensure_stress_gen(session: TaskSession, oracle: OracleAgent | None = None) -> Program | None:
     if not session.stress_attempted:
         session.stress_attempted = True
-        session.stress_gen = _generate_script(
-            prompts.STRESS_GENERATOR_SYSTEM,
-            f"Условие задачи:\n{_clip_statement(session.task.statement, 3200)}",
-            "stress_gen",
-            session.runner,
-        )
+        samples = "\n---\n".join(s.input.strip() for s in session.task.seeds[:2] if s.official)
+        base_prompt = f"Условие задачи:\n{_clip_statement(session.task.statement, 3200)}"
+        if samples:
+            base_prompt += f"\n\nПримеры входа:\n{samples}"
+        try:
+            prog = _generate_script(prompts.STRESS_GENERATOR_SYSTEM, base_prompt, "stress_gen", session.runner)
+        except Exception as exc:  # noqa: BLE001
+            if isinstance(exc, LLMUnavailable) or too_large(exc):
+                session.board.post("stress_selfcheck", "llm_error", task=session.task.id, detail=str(exc)[:200])
+                return None
+            raise
+        if prog is not None and oracle is not None:
+            ok_count, err = _selfcheck_stress_gen(prog, session.task, session.runner, oracle, probes=10)
+            session.board.post("stress_selfcheck", "initial", task=session.task.id, ok=ok_count, probes=10, error=err[:200])
+            if ok_count < 7 and err:
+                repair_prompt = (
+                    f"{base_prompt}\n\nТвой предыдущий стресс-генератор:\n```python\n{prog.code}\n```\n\n"
+                    f"Самопроверка на 10 входах (size=1..10) прошла только {ok_count}/10.\n"
+                    f"Первый отказ: {err}\n"
+                    "Исправь генератор так, чтобы все входы при size=1..20 проходили валидатор и работали мгновенно."
+                )
+                try:
+                    repaired = _generate_script(prompts.STRESS_GENERATOR_SYSTEM, repair_prompt, "stress_gen", session.runner)
+                except Exception as exc:  # noqa: BLE001
+                    if isinstance(exc, LLMUnavailable) or too_large(exc):
+                        repaired = None
+                    else:
+                        raise
+                if repaired is not None:
+                    rep_ok, rep_err = _selfcheck_stress_gen(repaired, session.task, session.runner, oracle, probes=10)
+                    session.board.post("stress_selfcheck", "repaired", task=session.task.id, ok=rep_ok, probes=10, error=rep_err[:200])
+                    if rep_ok >= ok_count:
+                        prog = repaired
+        session.stress_gen = prog
     return session.stress_gen
+
+
+def sweep_shared_waves(
+    session: TaskSession,
+    pending_names: list[str],
+    oracle: OracleAgent,
+    *,
+    stress_count: int = 150,
+    deadline: float | None = None,
+) -> tuple[dict[str, dict], set[str], list[str]]:
+    """Общий быстрый проход Волн 0–2 сразу по всем нерешённым кандидатам задачи (эталон считается 1 раз на вход)."""
+    from itertools import islice
+    from .unified import framework_proposals
+
+    started = time.monotonic()
+    hits: dict[str, dict] = {}
+    seen: set[str] = set()
+    shared_history: list[str] = []
+    active: dict[str, Program] = {}
+
+    for name in pending_names:
+        prog = session.candidates[name]
+        try:
+            session.runner.prepare(prog)
+            active[name] = prog
+        except BuildError as err:
+            hits[name] = {"candidate": name, "status": "CE", "strategy": "prepare", "detail": str(err)[:300], "elapsed_ms": 0}
+
+    def test_input_on_active(inp: str, strategy: str, stats: dict) -> None:
+        if not active:
+            return
+        if inp in seen:
+            return
+        seen.add(inp)
+        stats["generated"] += 1
+        valid, reason = oracle.validate(inp)
+        if not valid:
+            stats["invalid"] += 1
+            stats["last_invalid_reason"] = reason or "invalid"
+            return
+        stats["valid"] += 1
+        for name, prog in list(active.items()):
+            j = oracle.judge(inp, prog)
+            session.board.post("llm_search", strategy, candidate=name, verdict=j.verdict, valid=j.valid, elapsed_ms=j.elapsed_ms)
+            if j.verdict == "PASS" and not stats["pass_sample"]:
+                exp = (j.expected or "").strip()[:80]
+                obs = (j.observed or "").strip()[:80]
+                stats["pass_sample"] = f"in={inp[:120].replace(chr(10), ' ')!r} -> expected={exp!r}, candidate={obs!r}"
+            if j.verdict in FAILURES:
+                oracle.evict(inp)
+                confirm = oracle.judge(inp, prog)
+                if confirm.verdict == j.verdict:
+                    hits[name] = {
+                        "candidate": name,
+                        "status": confirm.verdict,
+                        "strategy": strategy,
+                        "input": inp,
+                        "elapsed_ms": round((time.monotonic() - started) * 1000),
+                    }
+                    active.pop(name, None)
+
+    def _new_stats() -> dict:
+        return {"generated": 0, "valid": 0, "invalid": 0, "last_invalid_reason": "", "pass_sample": ""}
+
+    # Волна 0: официальные примеры + шаблонные мутации (0 токенов)
+    w0_stats = _new_stats()
+    for seed in session.task.seeds:
+        if not active:
+            break
+        test_input_on_active(seed.input, "sample", w0_stats)
+    for prop in islice(framework_proposals(session.task.seeds, 0), 32):
+        if not active or (deadline is not None and time.monotonic() >= deadline):
+            break
+        inp = prop.input if prop.input.endswith("\n") else prop.input + "\n"
+        test_input_on_active(inp, prop.strategy, w0_stats)
+
+    # Волна 1: краевые тесты (16 вариантов)
+    if active and session.edge_gen is not None and (deadline is None or time.monotonic() < deadline):
+        w1_stats = _new_stats()
+        for idx in range(16):
+            if not active or (deadline is not None and time.monotonic() >= deadline):
+                break
+            res = session.runner.run(session.edge_gen, TOOL_LIMITS, args=(str(idx),), output_limit=MAX_INPUT_BYTES)
+            if res.status != "ok" or not res.stdout.strip():
+                continue
+            inp = res.stdout if res.stdout.endswith("\n") else res.stdout + "\n"
+            test_input_on_active(inp, "wave1_edge", w1_stats)
+        if w1_stats["pass_sample"]:
+            shared_history.append(f"Края: {w1_stats['valid']} валидных прошли. Пример: {w1_stats['pass_sample']}")
+
+    # Волна 2: прогрессивный size-стресс (1..20) с selfcheck и авторемонтом
+    if active and (deadline is None or time.monotonic() < deadline):
+        stress_gen = _ensure_stress_gen(session, oracle)
+        if stress_gen is not None:
+            w2_stats = _new_stats()
+            for idx in range(stress_count):
+                if not active or (deadline is not None and time.monotonic() >= deadline):
+                    break
+                size = 1 + (idx % 20)
+                res = session.runner.run(stress_gen, TOOL_LIMITS, args=(str(idx), str(size)), output_limit=MAX_INPUT_BYTES)
+                if res.status != "ok" or not res.stdout.strip():
+                    continue
+                inp = res.stdout if res.stdout.endswith("\n") else res.stdout + "\n"
+                test_input_on_active(inp, "wave2_stress", w2_stats)
+            if w2_stats["pass_sample"]:
+                shared_history.append(f"Стресс ({w2_stats['valid']} валидных, size=1..20): все совпали. Пример: {w2_stats['pass_sample']}")
+            elif w2_stats["invalid"]:
+                shared_history.append(f"Стресс: 0 валидных ({w2_stats['invalid']} отклонены: {w2_stats['last_invalid_reason']}).")
+
+    return hits, seen, shared_history
 
 
 def _run_tle_stage(
@@ -457,15 +632,18 @@ def attack_candidate(
     session: TaskSession,
     cand_name: str,
     *,
-    stress_count: int = 40,
+    stress_count: int = 150,
     max_rounds: int = 3,
     deadline: float | None = None,
+    skip_shared_waves: bool = False,
+    initial_seen: set[str] | None = None,
+    initial_history: list[str] | None = None,
 ) -> dict:
     """Запускает проверку примеров + роутер стратегий (края, стресс, TLE/STAB, аналитик с циклом доработки)."""
     started = time.monotonic()
     candidate = session.candidates[cand_name]
     oracle = OracleAgent(session.task, session.runner, min_references=1)
-    seen: set[str] = set()
+    seen: set[str] = set(initial_seen) if initial_seen else set()
 
     try:
         session.runner.prepare(candidate)
@@ -473,40 +651,43 @@ def attack_candidate(
         return {"candidate": cand_name, "status": "CE", "strategy": "prepare", "detail": str(err)[:300]}
 
     # Волна 0: официальные примеры + бесплатные мутации типизированных шаблонов (из framework.zip / unified)
-    from itertools import islice
-    from .unified import framework_proposals
+    if not skip_shared_waves:
+        from itertools import islice
+        from .unified import framework_proposals
 
-    for seed in session.task.seeds:
-        if seed.input in seen:
-            continue
-        seen.add(seed.input)
-        j = oracle.judge(seed.input, candidate)
-        if j.verdict in FAILURES:
-            oracle.evict(seed.input)
-            if oracle.judge(seed.input, candidate).verdict == j.verdict:
-                return {"candidate": cand_name, "status": j.verdict, "strategy": "sample", "input": seed.input, "elapsed_ms": round((time.monotonic() - started) * 1000)}
+        for seed in session.task.seeds:
+            if seed.input in seen:
+                continue
+            seen.add(seed.input)
+            j = oracle.judge(seed.input, candidate)
+            if j.verdict in FAILURES:
+                oracle.evict(seed.input)
+                if oracle.judge(seed.input, candidate).verdict == j.verdict:
+                    return {"candidate": cand_name, "status": j.verdict, "strategy": "sample", "input": seed.input, "elapsed_ms": round((time.monotonic() - started) * 1000)}
 
-    for prop in islice(framework_proposals(session.task.seeds, 0), 32):
-        if deadline is not None and time.monotonic() >= deadline:
-            break
-        inp = prop.input if prop.input.endswith("\n") else prop.input + "\n"
-        if inp in seen:
-            continue
-        seen.add(inp)
-        j = oracle.judge(inp, candidate)
-        session.board.post("llm_search", prop.strategy, verdict=j.verdict, valid=j.valid, elapsed_ms=j.elapsed_ms)
-        if j.verdict in FAILURES:
-            oracle.evict(inp)
-            if oracle.judge(inp, candidate).verdict == j.verdict:
-                return {"candidate": cand_name, "status": j.verdict, "strategy": prop.strategy, "input": inp, "elapsed_ms": round((time.monotonic() - started) * 1000)}
+        for prop in islice(framework_proposals(session.task.seeds, 0), 32):
+            if deadline is not None and time.monotonic() >= deadline:
+                break
+            inp = prop.input if prop.input.endswith("\n") else prop.input + "\n"
+            if inp in seen:
+                continue
+            seen.add(inp)
+            j = oracle.judge(inp, candidate)
+            session.board.post("llm_search", prop.strategy, verdict=j.verdict, valid=j.valid, elapsed_ms=j.elapsed_ms)
+            if j.verdict in FAILURES:
+                oracle.evict(inp)
+                if oracle.judge(inp, candidate).verdict == j.verdict:
+                    return {"candidate": cand_name, "status": j.verdict, "strategy": prop.strategy, "input": inp, "elapsed_ms": round((time.monotonic() - started) * 1000)}
 
     cards = rag.retrieve(session.task.statement, candidate.code, top_k=4)
     shown_rag_ids: set[str] = {c.id for c in cards}
     hints_text = rag.format_hints(cards)
     order, router_info = choose_strategy_order(session.task, candidate, cards)
+    if skip_shared_waves:
+        order = [s for s in order if s not in ("edge", "stress")]
     session.board.post("strategy_router", "plan", candidate=cand_name, rag_ids=sorted(shown_rag_ids), **router_info)
 
-    history_lines: list[str] = []
+    history_lines: list[str] = list(initial_history) if initial_history else []
 
     for stage in order:
         if deadline is not None and time.monotonic() >= deadline:
@@ -522,11 +703,11 @@ def attack_candidate(
                 history_lines.append(f"Края: {stats['valid']} валидных прошли. Пример: {stats['pass_sample']}")
 
         elif stage == "stress":
-            stress_gen = _ensure_stress_gen(session)
+            stress_gen = _ensure_stress_gen(session, oracle)
             if stress_gen is None:
                 continue
             hit, j, stats = _run_generator_batch(
-                stress_gen, stress_count, session.runner, oracle, candidate, seen, session.board, "wave2_stress"
+                stress_gen, stress_count, session.runner, oracle, candidate, seen, session.board, "wave2_stress", pass_size=True
             )
             if hit and j:
                 return {"candidate": cand_name, "status": j.verdict, "strategy": "wave2_stress", "input": hit, "elapsed_ms": round((time.monotonic() - started) * 1000)}

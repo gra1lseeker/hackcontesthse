@@ -82,6 +82,44 @@ class LlmAgentsParsingTests(unittest.TestCase):
             for name in cands:
                 self.assertNotIn("/", name)
 
+    def test_sweep_shared_waves_breaks_multiple_candidates_with_progressive_size(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from antitest.blackboard import Blackboard
+        from antitest.oracle import OracleAgent
+        from antitest.runner import Runner
+
+        ref = Program("python3", "n = int(input())\nprint(n * n)\n")
+        bad1 = Program("python3", "n = int(input())\nprint(n * n if n != 3 else 0)\n")
+        bad2 = Program("python3", "n = int(input())\nprint(n * n if n != 5 else -1)\n")
+        val = Program("python3", "import sys\nn = int(sys.stdin.read().strip())\nsys.exit(0 if 1 <= n <= 20 else 1)\n")
+        stress = Program("python3", "import sys\nprint(int(sys.argv[2]))\n")
+        task = Task(
+            id="t1",
+            statement="Read n (1..20), print n^2.",
+            source="test",
+            references=(ref,),
+            validator=val,
+            comparison="tokens",
+            seeds=(Seed("1\n", "1\n", official=True),),
+        )
+        with TemporaryDirectory(prefix="antitest-sweep-") as tmp, Blackboard(Path(tmp) / "b.sqlite") as board:
+            runner = Runner(Path(tmp))
+            session = llm_agents.TaskSession(
+                task=task,
+                candidates={"t1-1": bad1, "t1-2": bad2},
+                runner=runner,
+                board=board,
+                stress_gen=stress,
+                stress_attempted=True,
+            )
+            oracle = OracleAgent(task, runner, min_references=1)
+            hits, seen, _hist = llm_agents.sweep_shared_waves(session, ["t1-1", "t1-2"], oracle, stress_count=10)
+            self.assertEqual(set(hits.keys()), {"t1-1", "t1-2"})
+            self.assertEqual(hits["t1-1"]["status"], "WA")
+            self.assertEqual(hits["t1-2"]["status"], "WA")
+            self.assertGreaterEqual(len(seen), 5)
+
 
 if __name__ == "__main__":
     unittest.main()
