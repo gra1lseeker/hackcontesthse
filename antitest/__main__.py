@@ -221,6 +221,12 @@ def seconds(value: str) -> float:
     return parsed
 
 
+def research_dispatch(args) -> None:
+    from .research.cli import run as run_research
+
+    run_research(args)
+
+
 def main() -> int:
     root = argparse.ArgumentParser(prog="antitest", description=__doc__)
     command = root.add_subparsers(required=True, dest="action")
@@ -261,6 +267,43 @@ def main() -> int:
     suite.add_argument("--per-task", type=positive, default=1)
     suite.add_argument("--no-controls", action="store_true")
     suite.set_defaults(function=bench)
+
+    research = command.add_parser("research", help="Qwen-guided dataset and prompt research layer")
+    research_commands = research.add_subparsers(required=True, dest="research_action")
+
+    generate = research_commands.add_parser("generate", help="generate and verify Qwen test candidates")
+    generate.add_argument("dataset", type=Path)
+    generate.add_argument("--task")
+    generate.add_argument("--candidate")
+    generate.add_argument("--samples", type=positive, default=12)
+    generate.add_argument("--seconds", type=seconds, default=60)
+    generate.add_argument("--shrink-steps", type=nonnegative, default=12)
+    generate.add_argument("--min-references", type=positive, default=2)
+    generate.add_argument("--db", type=Path, default=Path("work/research.sqlite"))
+    generate.add_argument("--out", type=Path)
+    generate.add_argument("--testlib", type=Path)
+
+    optimize = research_commands.add_parser("optimize", help="evolve prompts on a validation split")
+    optimize.add_argument("dataset", type=Path)
+    optimize.add_argument("--split", default="validation")
+    optimize.add_argument("--max-tasks", type=positive, default=20)
+    optimize.add_argument("--variants", type=positive, default=4)
+    optimize.add_argument("--samples-per-task", type=positive, default=8)
+    optimize.add_argument("--seconds", type=seconds, default=45)
+    optimize.add_argument("--shrink-steps", type=nonnegative, default=0)
+    optimize.add_argument("--min-references", type=positive, default=2)
+    optimize.add_argument("--db", type=Path, default=Path("work/research.sqlite"))
+    optimize.add_argument("--out", type=Path)
+    optimize.add_argument("--testlib", type=Path)
+
+    stats = research_commands.add_parser("stats", help="show research database statistics")
+    stats.add_argument("--db", type=Path, default=Path("work/research.sqlite"))
+    stats.add_argument("--out", type=Path)
+
+    export = research_commands.add_parser("export", help="export verified examples as chat JSONL")
+    export.add_argument("--db", type=Path, default=Path("work/research.sqlite"))
+    export.add_argument("--out", type=Path, required=True)
+    research.set_defaults(function=research_dispatch)
 
     preflight = command.add_parser("doctor", help="check sandbox and supported runtimes")
     preflight.add_argument("--testlib", type=Path)
