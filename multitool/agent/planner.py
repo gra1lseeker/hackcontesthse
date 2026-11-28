@@ -75,14 +75,20 @@ def search(task: Task, budget: int = 150, seconds: float = 120.0, seed: int = 0,
             stats[candidate.strategy]["invalid"] = stats[candidate.strategy].get("invalid", 0) + 1
             continue
 
-        reference = runner.run(task.correct, data, task.limits.time_s, task.limits.memory_mb)
+        try:
+            reference = runner.run(task.correct, data, task.limits.time_s, task.limits.memory_mb)
+        except RuntimeError:
+            continue
         if reference.verdict != "OK" or reference.elapsed > task.limits.time_s:
             continue
         outcome.valid += 1
         stats[candidate.strategy]["valid"] += 1
 
         for cell, program in list(pending.items()):
-            got = runner.run(program, data, task.limits.time_s, task.limits.memory_mb)
+            try:
+                got = runner.run(program, data, task.limits.time_s, task.limits.memory_mb)
+            except RuntimeError:
+                continue
             verdict = runner.judge(got, reference, task.limits.time_s)
             if verdict == "WA" and checker is not None and got.verdict == "OK":
                 case = json.dumps({"input": data, "output": reference.out, "answer": got.out},

@@ -85,14 +85,14 @@ def calibrate(program: Program, task: Task, client, work: Path) -> Program:
               "\nИсправь валидатор, не сломав официальные примеры.")
     try:
         fixed = extract(client.chat([{"role": "system", "content": prompts.VALIDATOR_SYSTEM},
-                                     {"role": "user", "content": refine}], 0.2, 2200))
+                                     {"role": "user", "content": refine}], 0.2, 3000))
     except Exception:  # noqa: BLE001
         return program
     candidate = write_validator(fixed, task, work, "calibrated")
     return candidate if sample_error(candidate, task, False) is None else program
 
 
-def build_validator(task: Task, client, work: Path, attempts: int = 3, log=None) -> Program | None:
+def build_validator(task: Task, client, work: Path, attempts: int = 5, log=None) -> Program | None:
     work.mkdir(parents=True, exist_ok=True)
     samples = "\n---\n".join(task.samples[:3])
     base = f"Условие задачи:\n{task.statement}\n\nОфициальные примеры ввода (обязаны проходить):\n{samples}"
@@ -101,7 +101,7 @@ def build_validator(task: Task, client, work: Path, attempts: int = 3, log=None)
         message = base if not feedback else f"{base}\n\nПрошлая версия не прошла проверку: {feedback}"
         try:
             reply = client.chat([{"role": "system", "content": prompts.VALIDATOR_SYSTEM},
-                                 {"role": "user", "content": message}], 0.2, 2200)
+                                 {"role": "user", "content": message}], 0.2, 3000)
         except Exception as error:  # noqa: BLE001
             if log:
                 log(f"валидатор: модель не ответила — {type(error).__name__}")

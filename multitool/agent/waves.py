@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import time
 from dataclasses import dataclass, field
@@ -54,12 +55,18 @@ def check_input(data: str, task: Task, pending: dict, hits: list[Hit], strategy:
     checker = checker or _CHECKER
     if not data or len(data.encode()) > 4 * 1024 * 1024:
         return False
-    reference = runner.run(task.correct, data, time_s, task.limits.memory_mb)
+    try:
+        reference = runner.run(task.correct, data, time_s, task.limits.memory_mb)
+    except RuntimeError:
+        return False
     if reference.verdict != "OK" or reference.elapsed > time_s:
         return False
     changed = False
     for cell, program in list(pending.items()):
-        got = runner.run(program, data, time_s, task.limits.memory_mb)
+        try:
+            got = runner.run(program, data, time_s, task.limits.memory_mb)
+        except RuntimeError:
+            continue
         verdict = runner.judge(got, reference, time_s)
         if verdict == "WA" and checker is not None and got.verdict == "OK":
             case = json.dumps({"input": data, "output": reference.out, "answer": got.out},
@@ -124,6 +131,21 @@ def collect(task: Task, pending: dict, client, validator, seconds: float,
     _CHECKER = checker
     hits: list[Hit] = []
     root.mkdir(parents=True, exist_ok=True)
+    try:
+        from .rag_db import RagDB
+        _db = RagDB(Path(os.environ.get("RAG_DB", "rag.sqlite")))
+    except Exception:  # noqa: BLE001
+        _db = None
+
+    def cards_for(code: str, exclude=frozenset()):
+        if _db is not None:
+            try:
+                found = _db.search(task.statement, code, top_k=6, exclude_ids=exclude)
+                _db.record_shown([card.id for card in found])
+                return found
+            except Exception:  # noqa: BLE001
+                pass
+        return rag.retrieve(task.statement, code, top_k=6, exclude_ids=exclude)
     deadline = time.monotonic() + seconds
     time_s = task.limits.time_s
     samples = "\n---\n".join(task.samples[:3]) or "(примеров нет)"
@@ -151,19 +173,26 @@ def collect(task: Task, pending: dict, client, validator, seconds: float,
     log["detectors"] = detector_stats
 
     log["edge"] = stage(client, prompts.EDGE_GENERATOR_SYSTEM, task, base, 16, "wave1_edge",
-                        pending, hits, validator, time_s, deadline, root)
+                        pending, hits, validator, time_s,
+                        min(deadline, time.monotonic() + max(8.0, seconds * 0.25)), root)
     log["stress"] = stage(client, prompts.STRESS_GENERATOR_SYSTEM, task, base, 40, "wave2_stress",
-                          pending, hits, validator, time_s, deadline, root)
+                          pending, hits, validator, time_s,
+                          min(deadline, time.monotonic() + max(8.0, seconds * 0.2)), root)
 
     for index, (cell, program) in enumerate(list(pending.items())[:3]):
         if not pending or time.monotonic() > deadline:
             break
-        cards = rag.retrieve(task.statement, program.path.read_text(encoding="utf-8", errors="replace"), top_k=6)
+        code_text = program.path.read_text(encoding="utf-8", errors="replace")
+        cards = cards_for(code_text)
         hint = rag.format_hints(cards)
-        user = (base + f"\n### Код кандидата\n```\n{program.path.read_text(encoding='utf-8', errors='replace')[:3000]}\n```"
+        user = (base + f"\n### Код кандидата\n```\n{code_text[:3000]}\n```"
                 f"\n### Подсказки STAB и RAG\n{hint}")
+        before_hits = len(hits)
         log[f"tle_{cell}"] = stage(client, prompts.TLE_GENERATOR_SYSTEM, task, user, 6, "wave_tle",
                                    pending, hits, validator, time_s, deadline, root, max_tokens=2200)
+        if _db is not None and len(hits) > before_hits:
+            _db.record_outcome([card.id for card in cards], hit=True,
+                               experience={"task": task.tid, "stage": "tle"})
 
     for round_index in range(2):
         if not pending or time.monotonic() > deadline:
@@ -171,12 +200,18 @@ def collect(task: Task, pending: dict, client, validator, seconds: float,
         for cell, program in list(pending.items())[:2]:
             if not pending or time.monotonic() > deadline:
                 break
-            cards = rag.retrieve(task.statement, program.path.read_text(encoding="utf-8", errors="replace"),
-                                 top_k=6, exclude_ids=frozenset())
-            user = (base + f"\n### Код кандидата\n```\n{program.path.read_text(encoding='utf-8', errors='replace')[:3000]}\n```"
+            code_text = program.path.read_text(encoding="utf-8", errors="replace")
+            cards = cards_for(code_text)
+            user = (base + f"\n### Код кандидата\n```\n{code_text[:3000]}\n```"
                     f"\n### Подсказки RAG\n{rag.format_hints(cards)}"
                     f"\n### Что уже не сработало\n{json.dumps(log, ensure_ascii=False)[:1200]}")
+            before_hits = len(hits)
             log[f"analyst_{round_index}_{cell}"] = stage(
                 client, prompts.ANALYST_SYSTEM, task, user, 10, f"wave3_round{round_index + 1}",
                 pending, hits, validator, time_s, deadline, root, max_tokens=2600)
+            if _db is not None and len(hits) > before_hits:
+                _db.record_outcome([card.id for card in cards], hit=True,
+                                   experience={"task": task.tid, "stage": "analyst"})
+    if _db is not None:
+        _db.close()
     return hits, log

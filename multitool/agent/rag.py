@@ -247,7 +247,18 @@ def retrieve(
     *,
     top_k: int = 6,
     exclude_ids: set[str] | frozenset[str] = frozenset(),
+    db_path: Path | None = None,
 ) -> list[KnowledgeCard]:
+    import os
+
+    resolved = db_path
+    if resolved is None and os.environ.get("ANTITEST_RAG_DB"):
+        resolved = Path(os.environ["ANTITEST_RAG_DB"])
+    if resolved is not None:
+        from .rag_db import RagDB
+
+        with RagDB(resolved) as db:
+            return db.search(statement, candidate_code, top_k=top_k, exclude_ids=exclude_ids)
     return get_retriever().retrieve(statement, candidate_code, top_k=top_k, exclude_ids=exclude_ids)
 
 
