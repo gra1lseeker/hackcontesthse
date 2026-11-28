@@ -66,7 +66,7 @@ def load(root: Path) -> Task:
         stem = path.stem
         if stem == f"{tid}-correct":
             correct = Program(path, language(path))
-        elif stem.startswith(f"{tid}-") and stem.split("-")[1].isdigit():
+        elif stem.startswith(f"{tid}-") and len(stem.split("-")) > 1 and stem.split("-")[1].isdigit():
             candidates.append(Program(path, language(path)))
     if correct is None:
         raise FileNotFoundError(f"нет эталона в {root}")

@@ -38,7 +38,10 @@ def write_validator(code: str, task: Task, work: Path, name: str) -> Program:
 
 
 def accepts(program: Program, data: str, seconds: float = 6.0) -> bool:
-    return runner.run(program, data, seconds, 256).verdict == "OK"
+    try:
+        return runner.run(program, data, seconds, 256).verdict == "OK"
+    except RuntimeError:
+        return False
 
 
 def sample_error(program: Program, task: Task, check_extra: bool) -> str | None:

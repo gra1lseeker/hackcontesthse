@@ -71,7 +71,11 @@ def check_input(data: str, task: Task, pending: dict, hits: list[Hit], strategy:
         if verdict == "WA" and checker is not None and got.verdict == "OK":
             case = json.dumps({"input": data, "output": reference.out, "answer": got.out},
                               ensure_ascii=False)
-            if runner.run(checker, case, 8.0, 256).verdict == "OK":
+            try:
+                checker_ok = runner.run(checker, case, 8.0, 256).verdict == "OK"
+            except RuntimeError:
+                checker_ok = False
+            if checker_ok:
                 verdict = "PASS"
         if verdict == "PASS":
             continue

@@ -34,7 +34,11 @@ def search(task: Task, budget: int = 150, seconds: float = 120.0, seed: int = 0,
            mode: str = "aggressive", adapter=None, guard=None, checker=None,
            validator=None) -> Outcome:
     rng = random.Random(seed)
-    pending = {f"{task.tid}-{p.path.stem.split('-')[1]}": p for p in task.candidates}
+    def cell_name(program):
+        parts = program.path.stem.split("-")
+        return f"{task.tid}-{parts[1]}" if len(parts) > 1 else program.path.stem
+
+    pending = {cell_name(program): program for program in task.candidates}
     outcome = Outcome()
     stats: dict[str, dict[str, int]] = defaultdict(lambda: {"inputs": 0, "valid": 0, "hits": 0})
     seen: set[str] = set()
@@ -71,9 +75,14 @@ def search(task: Task, budget: int = 150, seconds: float = 120.0, seed: int = 0,
         if adapter is not None and not adapter.validate(data):
             stats[candidate.strategy]["rejected"] = stats[candidate.strategy].get("rejected", 0) + 1
             continue
-        if validator is not None and not validator(data):
-            stats[candidate.strategy]["invalid"] = stats[candidate.strategy].get("invalid", 0) + 1
-            continue
+        if validator is not None:
+            try:
+                input_valid = validator(data)
+            except Exception:  # noqa: BLE001
+                input_valid = False
+            if not input_valid:
+                stats[candidate.strategy]["invalid"] = stats[candidate.strategy].get("invalid", 0) + 1
+                continue
 
         try:
             reference = runner.run(task.correct, data, task.limits.time_s, task.limits.memory_mb)

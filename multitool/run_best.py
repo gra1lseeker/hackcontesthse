@@ -96,7 +96,10 @@ def main() -> int:
             validator = lambda text, tid=tid: validators.validate(tid, text)[0]
         elif args.no_model:
             def validator(text, task=task):
-                result = runner.run(task.correct, text, task.limits.time_s, task.limits.memory_mb)
+                try:
+                    result = runner.run(task.correct, text, task.limits.time_s, task.limits.memory_mb)
+                except RuntimeError:
+                    return False
                 return result.verdict == "OK" and result.elapsed <= task.limits.time_s
             print(f"задача {tid}: режим без модели, валидатор по эталону")
         else:
