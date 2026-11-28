@@ -72,3 +72,41 @@ MVP рассчитан на неинтерактивные задачи. Фай�
 - Постановка поиска валидного контрпримера. [REFUTE](https://github.com/falsifiers/REFUTE)
 - Контракты генератора, валидатора и checker. [testlib](https://github.com/MikeMirzayanov/testlib)
 - Сокращение входа с сохранением расхождения. [Delta Debugging](https://doi.org/10.1109/TSE.2002.1039647)
+
+
+## Qwen research layer
+
+Optional API-backed research layer. The original heuristic search remains available and does not call an LLM. The research layer uses the contest-provided `Qwen/Qwen3-Coder-Next` endpoint to propose test inputs; the existing sandboxed `OracleAgent` is the only component allowed to mark a counterexample as verified.
+
+Install the optional SDK and set the team key:
+
+```bash
+python3 -m pip install openai
+export TEAM_API_KEY="..."
+# Optional override:
+export ANTITEST_API_BASE_URL="https://hack-contest.hse-hack-club.ru/v1"
+```
+
+Generate and independently verify teacher proposals:
+
+```bash
+python3 -m antitest research generate examples/demo.jsonl \
+  --task demo/max-negative --samples 12 --db work/research.sqlite \
+  --out work/teacher-run.json
+python3 -m antitest research stats --db work/research.sqlite
+python3 -m antitest research export --db work/research.sqlite --out work/verified-sft.jsonl
+```
+
+Prompt optimization requires tasks explicitly tagged with `metadata.split = "validation"`. For example, normalize a prepared dataset with `--split validation`; keep the final test split untouched and never use it for prompt selection.
+
+```bash
+python3 -m antitest normalize --format native --input validation.jsonl \
+  --split validation --out work/validation.jsonl
+python3 -m antitest research optimize work/validation.jsonl \
+  --split validation --variants 4 --samples-per-task 8 \
+  --db work/research.sqlite --out work/prompt-eval.json
+```
+
+The research database stores prompt versions, teacher attempts, verification results, token usage, and minimized witnesses. Retrieval examples are selected from verified records only. SFT export also contains verified records only; unverified attempts remain available for failure analysis but are never exported as positive targets.
+
+Current limitations: the teacher and test generator use the same Qwen API model under different roles (no separate stronger teacher is configured yet); prompt optimization is an offline validation experiment and can be expensive; no model weights are fine-tuned. The exported chat JSONL is a dataset artifact for a future open-weight student, not an upload to the contest API.
