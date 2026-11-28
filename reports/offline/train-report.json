@@ -1,0 +1,122 @@
+[
+  {
+    "task": "quixbugs/quicksort",
+    "candidate": "60a07aaac5dd0578",
+    "counts": {
+      "PASS": 4,
+      "WA": 3
+    }
+  },
+  {
+    "task": "quixbugs/mergesort",
+    "candidate": "3e86e6b6e7899d7f",
+    "counts": {
+      "PASS": 1,
+      "RE": 3
+    }
+  },
+  {
+    "task": "quixbugs/bucketsort",
+    "candidate": "506e8acf7c9a9ab1",
+    "counts": {
+      "PASS": 1,
+      "WA": 5,
+      "OVER_DEMO_LIMIT": 2
+    }
+  },
+  {
+    "task": "quixbugs/gcd",
+    "candidate": "ac445a83601eec16",
+    "counts": {
+      "PASS": 2,
+      "RE": 3
+    }
+  },
+  {
+    "task": "synthetic/route",
+    "candidate": "c7ced87cd7f082e3",
+    "counts": {
+      "PASS": 3,
+      "WA": 3
+    }
+  },
+  {
+    "task": "synthetic/route",
+    "candidate": "06a9b1a4b96450f8",
+    "counts": {
+      "PASS": 15,
+      "WA": 1
+    }
+  },
+  {
+    "task": "synthetic/route",
+    "candidate": "8090061e08c16cf4",
+    "counts": {
+      "PASS": 8,
+      "RE": 3
+    }
+  },
+  {
+    "task": "demo/max-negative",
+    "candidate": "fa12648716555906",
+    "counts": {
+      "WA": 1,
+      "PASS": 15
+    }
+  },
+  {
+    "task": "demo/singleton",
+    "candidate": "ca75b9303c217074",
+    "counts": {
+      "RE": 3,
+      "PASS": 8
+    }
+  },
+  {
+    "task": "demo/slow-sum",
+    "candidate": "1593b09ff2ba8cbb",
+    "counts": {
+      "PASS": 16
+    }
+  },
+  {
+    "task": "team/sum-contest-demo",
+    "candidate": "4e83cdfb015e44c1",
+    "counts": {
+      "WA": 3,
+      "PASS": 2
+    }
+  },
+  {
+    "task": "team/sum-contest-demo",
+    "candidate": "01197a26bd9f81ff",
+    "counts": {
+      "RE": 1,
+      "WA": 2
+    }
+  },
+  {
+    "task": "team/sum-contest-demo",
+    "candidate": "39703748f5d00315",
+    "counts": {
+      "PASS": 7,
+      "WA": 3
+    }
+  },
+  {
+    "task": "team/sum-contest-demo",
+    "candidate": "c2969b14bb284113",
+    "counts": {
+      "PASS": 7,
+      "WA": 3
+    }
+  },
+  {
+    "task": "team/sum-contest-demo",
+    "candidate": "f3055c925556690e",
+    "counts": {
+      "WA": 3,
+      "PASS": 2
+    }
+  }
+]

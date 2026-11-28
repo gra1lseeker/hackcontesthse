@@ -1,0 +1,55 @@
+{
+  "problems": [
+    {
+      "problem_id": "4",
+      "statement": "Read an integer n (1..5) and a line of n integers from -9 to 9. Print their sum.",
+      "author_solution": {
+        "language": "python3",
+        "code": "n = int(input())\na = list(map(int, input().split()))\nprint(sum(a))\n"
+      },
+      "wrong_solutions": [
+        {
+          "solution_number": 1,
+          "language": "python3",
+          "code": "n = int(input())\na = list(map(int, input().split()))\nprint(max(sum(a), 0))\n"
+        },
+        {
+          "solution_number": 2,
+          "language": "python3",
+          "code": "n = int(input())\na = list(map(int, input().split()))\nprint(sum(a[1:]) if len(a) > 1 else a[1])\n"
+        },
+        {
+          "solution_number": 3,
+          "language": "python3",
+          "code": "n = int(input())\na = list(map(int, input().split()))\nprint(sum(set(a)))\n"
+        },
+        {
+          "solution_number": 4,
+          "language": "python3",
+          "code": "n = int(input())\na = list(map(int, input().split()))\nprint(sum(a) if n < 4 else 0)\n"
+        },
+        {
+          "solution_number": 5,
+          "language": "python3",
+          "code": "n = int(input())\na = list(map(int, input().split()))\nprint(sum(abs(x) for x in a))\n"
+        }
+      ],
+      "samples": [
+        {
+          "input": "2\n1 2\n",
+          "output": "3\n"
+        }
+      ],
+      "time_limit_ms": 750,
+      "memory_limit_mb": 128,
+      "comparison": "tokens",
+      "domain": {
+        "kind": "int_vector",
+        "minimum": -9,
+        "maximum": 9,
+        "min_size": 1,
+        "max_size": 5
+      }
+    }
+  ]
+}

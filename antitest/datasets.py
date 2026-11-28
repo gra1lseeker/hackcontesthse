@@ -51,8 +51,10 @@ def language(value, *, deepmind: bool = False) -> str | None:
     name = str(value).lower().strip()
     if "python2" in name.replace(" ", "") or "pypy2" in name.replace(" ", ""):
         return None
+    if any(alias in name for alias in ("python 2","pypy 2")):
+        return None
     if name in ("python3", "python 3", "py3", "python") or (
-        ("python" in name or "pypy" in name) and re.search(r"\b3(?:\D|$)", name)
+        ("python" in name or "pypy" in name) and re.search(r"(?:python|pypy)\s*3(?:\D|$)", name)
     ):
         return "python3"
     if any(cpp in name for cpp in ("c++", "cpp", "g++")):
@@ -104,11 +106,18 @@ def codecontests(row: dict, cap: int) -> Task:
     contest, index = row.get("cf_contest_id"), row.get("cf_index")
     key = f"{contest}{index}" if contest and index else f"{row.get('source', 'unknown')}/{name}"
     time = row.get("time_limit") or {}
-    ms = math.ceil((time.get("seconds") or 0) * 1000 + (time.get("nanos") or 0) / 1_000_000)
+    if hasattr(time, "total_seconds"):
+        ms = math.ceil(time.total_seconds() * 1000)
+    elif isinstance(time, str) and time.endswith("s"):
+        ms = math.ceil(float(time[:-1]) * 1000)
+    else:
+        ms = math.ceil((time.get("seconds") or 0) * 1000 + (time.get("nanos") or 0) / 1_000_000)
     mb = math.ceil((row.get("memory_limit_bytes") or 0) / (1024 * 1024))
     seeds = []
     for group in ("public_tests", "private_tests", "generated_tests"):
         values = row.get(group) or {}
+        if isinstance(values, list):
+            values = {"input":[v.get("input") for v in values], "output":[v.get("output") for v in values]}
         seeds.extend(test_pairs(values.get("input", []), values.get("output", []),
                                 group, group != "generated_tests"))
     return Task(
@@ -160,10 +169,13 @@ def codecontests_plus(row: dict, cap: int) -> Task:
 
 def apps(row: dict, cap: int) -> Task:
     io = decoded(row.get("input_output"), {})
+    identity = row.get("problem_id", row.get("id"))
+    if identity is None:
+        raise ValueError("APPS row missing problem ID")
     if io.get("fn_name"):
         raise ValueError("APPS call-based entry; runner supports stdin/stdout")
     return Task(
-        f"apps/{row['problem_id']}", row["question"], "APPS",
+        f"apps/{identity}", row["question"], "APPS",
         candidates=programs(row.get("incorrect_solutions"), cap, default_language="python3"),
         references=programs(row.get("solutions"), cap, default_language="python3"),
         seeds=tuple(test_pairs(io.get("inputs", []), io.get("outputs", []), "apps", True)),

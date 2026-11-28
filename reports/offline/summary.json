@@ -1,0 +1,150 @@
+{
+  "mode": "offline",
+  "seed": 23,
+  "budget_per_pair": {
+    "tests": 16,
+    "seconds": 30,
+    "rounds": 0,
+    "max_tokens": 4096,
+    "qwen_timeout": 35,
+    "generator_runs": 8,
+    "shrink_steps": 3,
+    "seed": 23,
+    "profile": "balanced",
+    "min_references": 1
+  },
+  "winning_profile": "balanced",
+  "dataset_sha256": "061049f826649c817005a068ddb7163d99597a686a9c35d3cebb18da6d3ec064",
+  "train_rows": 38,
+  "local_rows": 38,
+  "qwen_rows": 0,
+  "teacher_promoted_on_dev": false,
+  "training_qwen_calls": 0,
+  "training_qwen_tokens": 0,
+  "teacher_rows_after_dedup": 0,
+  "split_tasks": {
+    "train": [
+      "quixbugs/quicksort",
+      "quixbugs/mergesort",
+      "quixbugs/bucketsort",
+      "quixbugs/gcd",
+      "synthetic/route",
+      "demo/max-negative",
+      "demo/singleton",
+      "demo/slow-sum",
+      "team/sum-contest-demo"
+    ],
+    "dev": [
+      "quixbugs/max_sublist_sum",
+      "synthetic/max-subarray",
+      "quixbugs/lis",
+      "synthetic/range-sum"
+    ],
+    "test": [
+      "quixbugs/possible_change",
+      "quixbugs/bitcount",
+      "synthetic/inversions"
+    ]
+  },
+  "dev": {
+    "balanced": {
+      "incorrect": 8,
+      "wa_re": 8,
+      "solve_rate": 1.0,
+      "macro_family_solve": 1,
+      "local_tle": 0,
+      "controls": 4,
+      "judgeable_controls": 4,
+      "false_positives": 0,
+      "control_local_tle": 0,
+      "fpr": 0.0,
+      "valid_rate": 1.0,
+      "tests": 85,
+      "qwen_calls": 0,
+      "qwen_tokens": 0,
+      "qwen_errors": 0,
+      "median_first_ms": 169.0
+    },
+    "invariants": {
+      "incorrect": 8,
+      "wa_re": 8,
+      "solve_rate": 1.0,
+      "macro_family_solve": 1,
+      "local_tle": 0,
+      "controls": 4,
+      "judgeable_controls": 4,
+      "false_positives": 0,
+      "control_local_tle": 0,
+      "fpr": 0.0,
+      "valid_rate": 1.0,
+      "tests": 85,
+      "qwen_calls": 0,
+      "qwen_tokens": 0,
+      "qwen_errors": 0,
+      "median_first_ms": 152.5
+    },
+    "structure": {
+      "incorrect": 8,
+      "wa_re": 8,
+      "solve_rate": 1.0,
+      "macro_family_solve": 1,
+      "local_tle": 0,
+      "controls": 4,
+      "judgeable_controls": 4,
+      "false_positives": 0,
+      "control_local_tle": 0,
+      "fpr": 0.0,
+      "valid_rate": 1.0,
+      "tests": 85,
+      "qwen_calls": 0,
+      "qwen_tokens": 0,
+      "qwen_errors": 0,
+      "median_first_ms": 168.0
+    }
+  },
+  "test": {
+    "local": {
+      "incorrect": 5,
+      "wa_re": 3,
+      "solve_rate": 0.6,
+      "macro_family_solve": 0.5555555555555556,
+      "local_tle": 1,
+      "controls": 3,
+      "judgeable_controls": 3,
+      "false_positives": 0,
+      "control_local_tle": 0,
+      "fpr": 0.0,
+      "valid_rate": 1.0,
+      "tests": 72,
+      "qwen_calls": 0,
+      "qwen_tokens": 0,
+      "qwen_errors": 0,
+      "median_first_ms": 176
+    },
+    "local_selected": {
+      "incorrect": 5,
+      "wa_re": 3,
+      "solve_rate": 0.6,
+      "macro_family_solve": 0.5555555555555556,
+      "local_tle": 1,
+      "controls": 3,
+      "judgeable_controls": 3,
+      "false_positives": 0,
+      "control_local_tle": 0,
+      "fpr": 0.0,
+      "valid_rate": 1.0,
+      "tests": 72,
+      "qwen_calls": 0,
+      "qwen_tokens": 0,
+      "qwen_errors": 0,
+      "median_first_ms": 176
+    }
+  },
+  "paired": {
+    "schedule": {
+      "newly_solved": [],
+      "lost": [],
+      "net_pairs": 0
+    }
+  }
+}

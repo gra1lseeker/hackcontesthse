@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+from collections import OrderedDict
 from dataclasses import dataclass
+from hashlib import sha256
 from itertools import islice
 
 from .models import Limits, Program, Seed, Task
-from .runner import MAX_BYTES, BuildError, Runner
+from .runner import MAX_INPUT_BYTES, BuildError, Runner
 
 
 TOOL_LIMITS = Limits(3000, 512)
@@ -25,6 +27,9 @@ class OracleAgent:
         self.task = task
         self.runner = runner
         self.min_references = min_references
+        self.validation_cache: OrderedDict[str, tuple[bool, str | None]] = OrderedDict()
+        self.reference_cache: OrderedDict[tuple[str, str], tuple[str | None, str | None, bool]] = OrderedDict()
+        self.reference_ids = {program.id for program in task.references}
         self.seeds: dict[str, list[Seed]] = {}
         for seed in task.seeds:
             if seed.official:
@@ -50,8 +55,20 @@ class OracleAgent:
         return None
 
     def validate(self, data: str) -> tuple[bool, str | None]:
+        key = self.cache_key(data)
+        if key not in self.validation_cache:
+            self.validation_cache[key] = self._validate(data)
+            if len(self.validation_cache) > 32:
+                self.validation_cache.popitem(last=False)
+        return self.validation_cache[key]
+
+    @staticmethod
+    def cache_key(data: str) -> str:
+        return data if len(data) <= 65536 else "sha256\0" + sha256(data.encode()).hexdigest()
+
+    def _validate(self, data: str) -> tuple[bool, str | None]:
         task = self.task
-        if len(data.encode()) > MAX_BYTES:
+        if len(data.encode()) > MAX_INPUT_BYTES:
             return False, "input exceeds runner limit"
         if task.domain and task.domain.read(data) is None:
             return False, "outside declared input domain"
@@ -76,6 +93,24 @@ class OracleAgent:
                 yield result.stdout
 
     def expected_output(
+        self, data: str, candidate: Program,
+    ) -> tuple[str | None, str | None, bool]:
+        identity = candidate.id if candidate.id in self.reference_ids else ""
+        key = (self.cache_key(data), identity)
+        if key not in self.reference_cache:
+            self.reference_cache[key] = self._expected_output(data, candidate)
+            if len(self.reference_cache) > 16:
+                self.reference_cache.popitem(last=False)
+        return self.reference_cache[key]
+
+    def evict(self, data: str) -> None:
+        data_key = self.cache_key(data)
+        self.validation_cache.pop(data_key, None)
+        for key in tuple(self.reference_cache):
+            if key[0] == data_key:
+                del self.reference_cache[key]
+
+    def _expected_output(
         self, data: str, candidate: Program,
     ) -> tuple[str | None, str | None, bool]:
         official = [seed.output for seed in self.seeds.get(data, ()) if seed.output is not None]

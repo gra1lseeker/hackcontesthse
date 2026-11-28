@@ -1,0 +1,100 @@
+{"id": 1, "priority": "S", "type": "Статья", "title": "REFUTE — Can Language Models Falsify? (2025)", "url": "https://arxiv.org/abs/2502.19414", "project_use": "Evaluation: воспроизвести baseline поиска контртестов."}
+{"id": 2, "priority": "S", "type": "Статья", "title": "Scaling Agentic Verifier (ICML 2026)", "url": "https://proceedings.mlr.press/v306/ma26av.html", "project_use": "Agent: итеративно уточнять генератор по результатам запусков."}
+{"id": 3, "priority": "S", "type": "Статья", "title": "CodeHacker (ACL 2026)", "url": "https://aclanthology.org/2026.acl-long.108/", "project_use": "Search: сравнить направленные логические тесты и стресс-тесты."}
+{"id": 4, "priority": "S", "type": "Статья", "title": "CodeContests-O (2026)", "url": "https://arxiv.org/abs/2601.13682", "project_use": "Generator: улучшать набор по матрице результатов решений."}
+{"id": 5, "priority": "S", "type": "Статья", "title": "CodeContests+ (2025)", "url": "https://arxiv.org/abs/2506.05817", "project_use": "Validator: раздельные генератор, валидатор и checker."}
+{"id": 6, "priority": "S", "type": "Статья", "title": "TestCase-Eval (ACL 2025)", "url": "https://aclanthology.org/2025.acl-short.82/", "project_use": "Evaluation: измерять долю обнаруженных дефектов."}
+{"id": 7, "priority": "S", "type": "Статья", "title": "TCGBench (2025)", "url": "https://arxiv.org/abs/2506.06821", "project_use": "Generator: генерировать программы, а не отдельные входы."}
+{"id": 8, "priority": "S", "type": "Статья", "title": "HardTests (2025)", "url": "https://arxiv.org/abs/2505.24098", "project_use": "Oracle: фильтровать тесты по надёжности эталонов."}
+{"id": 9, "priority": "S", "type": "Статья", "title": "Codehacks (2025)", "url": "https://arxiv.org/abs/2503.23466", "project_use": "Retrieval: извлечь типологию реальных ошибок Codeforces."}
+{"id": 10, "priority": "S", "type": "Бенчмарк + код", "title": "REFUTE — официальный репозиторий", "url": "https://github.com/falsifiers/REFUTE", "project_use": "Evaluation: импортировать задачи, решения и протокол оценки."}
+{"id": 11, "priority": "S", "type": "Датасет", "title": "CodeContests", "url": "https://github.com/google-deepmind/code_contests", "project_use": "Data: собрать пары условие / AC / WA / тесты."}
+{"id": 12, "priority": "S", "type": "Датасет", "title": "CodeContests+", "url": "https://huggingface.co/datasets/ByteDance-Seed/Code-Contests-Plus", "project_use": "Data: взять валидаторы, генераторы, эталонные решения."}
+{"id": 13, "priority": "S", "type": "Датасет + код", "title": "CodeContests-O", "url": "https://github.com/cai-jianfeng/CodeContests-O", "project_use": "Generator: воспроизвести цикл обратной связи."}
+{"id": 14, "priority": "S", "type": "Датасет", "title": "Codehacks — Figshare", "url": "https://doi.org/10.6084/m9.figshare.24773754", "project_use": "Retrieval: индексировать контртесты и связанные задачи."}
+{"id": 15, "priority": "S", "type": "Бенчмарк + код", "title": "UOJ-Bench", "url": "https://github.com/xtqqwq/UOJ-Bench", "project_use": "Evaluation: независимая сложная выборка hacking."}
+{"id": 16, "priority": "S", "type": "Бенчмарк + код", "title": "TestCase-Eval", "url": "https://github.com/FlowRays/TestCase-Eval", "project_use": "Evaluation: запустить сравнение по обнаруженным ошибкам."}
+{"id": 17, "priority": "S", "type": "Бенчмарк + код", "title": "TCGBench", "url": "https://github.com/TCGBench/TCGBench", "project_use": "Evaluation: проверить исполняемые генераторы."}
+{"id": 18, "priority": "S", "type": "Инструмент", "title": "testlib", "url": "https://github.com/MikeMirzayanov/testlib", "project_use": "Core: подключить генераторы, проверки формата и чекеры C++."}
+{"id": 19, "priority": "S", "type": "Инструмент", "title": "Hypothesis", "url": "https://github.com/HypothesisWorks/hypothesis", "project_use": "Core: структурированные стратегии и уменьшение входов."}
+{"id": 20, "priority": "S", "type": "Инструмент", "title": "Isolate", "url": "https://github.com/ioi/isolate", "project_use": "Runner: изолированное исполнение Python/C++ с лимитами."}
+{"id": 21, "priority": "S", "type": "Инструмент", "title": "BenchExec", "url": "https://github.com/sosy-lab/benchexec", "project_use": "Runner: воспроизводимые замеры времени и памяти."}
+{"id": 22, "priority": "S", "type": "Инструмент", "title": "Tree-sitter", "url": "https://github.com/tree-sitter/tree-sitter", "project_use": "Analyzer: извлекать AST, циклы, условия и индексы."}
+{"id": 23, "priority": "S", "type": "Инструмент", "title": "LangGraph", "url": "https://github.com/langchain-ai/langgraph", "project_use": "Agent: конечный граф состояний, лимиты итераций."}
+{"id": 24, "priority": "S", "type": "Инструмент", "title": "NetworkX", "url": "https://github.com/networkx/networkx", "project_use": "Search: хранить граф гипотез и экспериментальных результатов."}
+{"id": 25, "priority": "S", "type": "Инструмент", "title": "LiteLLM", "url": "https://github.com/BerriAI/litellm", "project_use": "Agent: единый интерфейс моделей, учёт бюджета вызовов."}
+{"id": 26, "priority": "A", "type": "Статья", "title": "UOJ-Bench — Beyond Problem Solving (2026)", "url": "https://proceedings.mlr.press/v306/xu26co.html", "project_use": "Evaluation: отделить решение задач от поиска ошибок."}
+{"id": 27, "priority": "A", "type": "Статья", "title": "ARBITER (2026)", "url": "https://horizon-llm.github.io/IOI2026/", "project_use": "Scheduler: изучить test-time scaling верификатора."}
+{"id": 28, "priority": "A", "type": "Статья", "title": "SAGA — Rethinking Verification (2025)", "url": "https://arxiv.org/abs/2507.06920", "project_use": "Generator: оптимизировать силу и разнообразие тестов."}
+{"id": 29, "priority": "A", "type": "Статья", "title": "CURE — Co-Evolving Coder and Unit Tester (2025)", "url": "https://arxiv.org/abs/2506.03136", "project_use": "R&D: матрица решений и тестов; обучение после MVP."}
+{"id": 30, "priority": "A", "type": "Статья", "title": "AutoCode (2025)", "url": "https://arxiv.org/abs/2510.12803", "project_use": "Data: многократная валидация синтетических задач."}
+{"id": 31, "priority": "A", "type": "Статья", "title": "AlphaCode (2022)", "url": "https://arxiv.org/abs/2203.07814", "project_use": "Oracle: группировать кандидатов по поведению на тестах."}
+{"id": 32, "priority": "A", "type": "Статья", "title": "CodeT (2023)", "url": "https://arxiv.org/abs/2207.10397", "project_use": "Oracle: перекрёстная проверка решений и тестов."}
+{"id": 33, "priority": "A", "type": "Статья", "title": "EvalPlus (2023)", "url": "https://arxiv.org/abs/2305.01210", "project_use": "Evaluation: измерить выигрыш усиленного тестового набора."}
+{"id": 34, "priority": "A", "type": "Статья", "title": "SWT-Bench (2024)", "url": "https://arxiv.org/abs/2406.12952", "project_use": "Evaluation: требовать воспроизводимость обнаруженной ошибки."}
+{"id": 35, "priority": "A", "type": "Статья", "title": "QuickCheck (2000)", "url": "https://doi.org/10.1145/351240.351266", "project_use": "Core: генераторы по свойствам и инвариантам."}
+{"id": 36, "priority": "A", "type": "Статья", "title": "Delta Debugging (2002)", "url": "https://www.st.cs.uni-saarland.de/papers/tse2002/", "project_use": "Minimizer: удалять части входа, сохраняя дефект."}
+{"id": 37, "priority": "A", "type": "Статья", "title": "Csmith — Finding and Understanding Bugs (2011)", "url": "https://doi.org/10.1145/1993498.1993532", "project_use": "Core: независимое дифференциальное тестирование."}
+{"id": 38, "priority": "A", "type": "Статья", "title": "ReAct (2022)", "url": "https://arxiv.org/abs/2210.03629", "project_use": "Agent: чередовать гипотезы, запуск и анализ результата."}
+{"id": 39, "priority": "A", "type": "Статья", "title": "Reflexion (2023)", "url": "https://arxiv.org/abs/2303.11366", "project_use": "Agent: сохранять причины неудачных экспериментов."}
+{"id": 40, "priority": "A", "type": "Статья", "title": "Tree of Thoughts (2023)", "url": "https://arxiv.org/abs/2305.10601", "project_use": "Search: сравнить ветвление гипотез с линейным поиском."}
+{"id": 41, "priority": "A", "type": "Статья", "title": "FrugalGPT (2023)", "url": "https://arxiv.org/abs/2305.05176", "project_use": "Scheduler: эскалация от дешёвой модели к сильной."}
+{"id": 42, "priority": "A", "type": "Статья", "title": "RouteLLM (2024)", "url": "https://arxiv.org/abs/2406.18665", "project_use": "Scheduler: маршрутизация по сложности задачи."}
+{"id": 43, "priority": "A", "type": "Статья", "title": "LiveCodeBench (2024)", "url": "https://arxiv.org/abs/2403.07974", "project_use": "Evaluation: временное разделение данных против утечки."}
+{"id": 44, "priority": "A", "type": "Датасет", "title": "USACO-Judge", "url": "https://huggingface.co/datasets/horizon-llm/USACO-Judge", "project_use": "Evaluation: включить правильные решения для контроля ложных срабатываний."}
+{"id": 45, "priority": "A", "type": "Датасет", "title": "HARDTESTS Problems", "url": "https://huggingface.co/datasets/sigcp/hardtests_problems", "project_use": "Data: получить сложные условия и независимые эталоны."}
+{"id": 46, "priority": "A", "type": "Датасет", "title": "HARDTESTS Tests", "url": "https://huggingface.co/datasets/sigcp/hardtests_tests", "project_use": "Data: подключить тесты и специальные проверки ответов."}
+{"id": 47, "priority": "A", "type": "Датасет", "title": "Project CodeNet", "url": "https://github.com/IBM/Project_CodeNet", "project_use": "Data: сопоставить программы и статусы выполнения."}
+{"id": 48, "priority": "A", "type": "Датасет", "title": "TACO", "url": "https://huggingface.co/datasets/BAAI/TACO", "project_use": "Retrieval: использовать теги алгоритмов и навыков."}
+{"id": 49, "priority": "A", "type": "Датасет", "title": "APPS", "url": "https://github.com/hendrycks/apps", "project_use": "Evaluation: дополнительная выборка Python-задач."}
+{"id": 50, "priority": "A", "type": "Датасет", "title": "Codeflaws", "url": "https://github.com/codeflaws/codeflaws", "project_use": "Retrieval: классифицировать дефекты C."}
+{"id": 51, "priority": "A", "type": "Датасет", "title": "QuixBugs", "url": "https://github.com/jkoppel/QuixBugs", "project_use": "Core: простые регрессионные тесты для локализации ошибок."}
+{"id": 52, "priority": "A", "type": "Бенчмарк + код", "title": "LiveCodeBench", "url": "https://github.com/LiveCodeBench/LiveCodeBench", "project_use": "Evaluation: сформировать свежий holdout без пересечения с retrieval."}
+{"id": 53, "priority": "A", "type": "Бенчмарк + код", "title": "EvalPlus", "url": "https://github.com/evalplus/evalplus", "project_use": "Evaluation: сравнить эффективность тестирования Python."}
+{"id": 54, "priority": "A", "type": "Бенчмарк + код", "title": "USACO Benchmark", "url": "https://github.com/princeton-nlp/USACO", "project_use": "Evaluation: тестировать сложные алгоритмические задачи."}
+{"id": 55, "priority": "A", "type": "Бенчмарк + код", "title": "SAGA", "url": "https://github.com/open-compass/SAGA", "project_use": "Generator: изучить промпты и принципы отбора тестов."}
+{"id": 56, "priority": "A", "type": "Бенчмарк + код", "title": "SWT-Bench", "url": "https://github.com/logic-star-ai/swt-bench", "project_use": "Evaluation: сравнить критерии воспроизведения дефекта."}
+{"id": 57, "priority": "A", "type": "Соревнование", "title": "Codeforces Hacking", "url": "https://codeforces.com/", "project_use": "Data: изучить опубликованные контртесты и типы ошибок."}
+{"id": 58, "priority": "A", "type": "Соревнование", "title": "Test-Comp 2026 — результаты", "url": "https://test-comp.sosy-lab.org/2026/results/results-verified/", "project_use": "Evaluation: сравнить инструменты и критерии генерации тестов."}
+{"id": 59, "priority": "A", "type": "Соревнование", "title": "SBFT 2024 — Python track", "url": "https://sbft24.github.io/tools/python", "project_use": "Core: изучить практики генерации Python-тестов."}
+{"id": 60, "priority": "A", "type": "Соревнование", "title": "FuzzBench", "url": "https://google.github.io/fuzzbench/", "project_use": "Evaluation: сравнить стратегии при равном бюджете времени."}
+{"id": 61, "priority": "A", "type": "Соревнование", "title": "SV-COMP 2026", "url": "https://sv-comp.sosy-lab.org/2026/", "project_use": "Verifier: изучить свидетельства ошибок и проверки результатов."}
+{"id": 62, "priority": "A", "type": "Архив задач", "title": "AtCoder", "url": "https://atcoder.jp/contests/", "project_use": "Data: расширить корпус алгоритмических классов."}
+{"id": 63, "priority": "A", "type": "Архив задач", "title": "USACO", "url": "https://usaco.org/", "project_use": "Data: получить задачи по уровням сложности."}
+{"id": 64, "priority": "A", "type": "Архив задач", "title": "IOI — архив", "url": "https://ioinformatics.org/page/ioi-archives/20", "project_use": "Data: изучить структуру сложных тестовых групп."}
+{"id": 65, "priority": "A", "type": "Инструмент", "title": "tcframe", "url": "https://github.com/ia-toki/tcframe", "project_use": "Generator: шаблоны типизированных входов и групп тестов."}
+{"id": 66, "priority": "A", "type": "Инструмент", "title": "Kattis problemtools", "url": "https://github.com/Kattis/problemtools", "project_use": "Validator: использовать практики problem package и checker."}
+{"id": 67, "priority": "A", "type": "Инструмент", "title": "Picire", "url": "https://github.com/renatahodovan/picire", "project_use": "Minimizer: сравнить delta debugging со shrinking."}
+{"id": 68, "priority": "A", "type": "Инструмент", "title": "RapidCheck", "url": "https://github.com/emil-e/rapidcheck", "project_use": "Core: property-based тестирование C++."}
+{"id": 69, "priority": "A", "type": "Инструмент", "title": "Pynguin", "url": "https://github.com/se2p/pynguin", "project_use": "Core: исследовать автоматическую генерацию Python-тестов."}
+{"id": 70, "priority": "A", "type": "Инструмент", "title": "coverage.py", "url": "https://github.com/nedbat/coveragepy", "project_use": "Analyzer: измерять покрытие ветвей в Python."}
+{"id": 71, "priority": "A", "type": "Инструмент", "title": "SandboxFusion", "url": "https://github.com/bytedance/SandboxFusion", "project_use": "Runner: изучить API выполнения и адаптеры языков."}
+{"id": 72, "priority": "A", "type": "Инструмент", "title": "Judge0", "url": "https://github.com/judge0/judge0", "project_use": "Runner: альтернативный сервис компиляции и запуска."}
+{"id": 73, "priority": "A", "type": "Инструмент", "title": "DOMjudge", "url": "https://github.com/DOMjudge/domjudge", "project_use": "Runner: изучить контракты verdict и checker."}
+{"id": 74, "priority": "A", "type": "Инструмент", "title": "FAISS", "url": "https://github.com/facebookresearch/faiss", "project_use": "Retrieval: локальный индекс похожих задач и дефектов."}
+{"id": 75, "priority": "A", "type": "Инструмент", "title": "Qdrant", "url": "https://github.com/qdrant/qdrant", "project_use": "Retrieval: альтернативный индекс с фильтрами по типам ошибок."}
+{"id": 76, "priority": "A", "type": "Инструмент", "title": "DSPy", "url": "https://github.com/stanfordnlp/dspy", "project_use": "Agent: оптимизировать промпты на dev-наборе."}
+{"id": 77, "priority": "A", "type": "Инструмент", "title": "Pydantic", "url": "https://github.com/pydantic/pydantic", "project_use": "Core: схемы Task, Hypothesis, TestCase, Verdict."}
+{"id": 78, "priority": "A", "type": "Инструмент", "title": "pytest", "url": "https://github.com/pytest-dev/pytest", "project_use": "Core: регрессионная проверка всех модулей."}
+{"id": 79, "priority": "A", "type": "Инструмент", "title": "pytest-benchmark", "url": "https://github.com/ionelmc/pytest-benchmark", "project_use": "Evaluation: измерять накладные расходы поискового ядра."}
+{"id": 80, "priority": "A", "type": "Инструмент", "title": "Langfuse", "url": "https://github.com/langfuse/langfuse", "project_use": "Agent: трассировка стоимости, токенов и итераций."}
+{"id": 81, "priority": "B", "type": "Статья", "title": "DART (2005)", "url": "https://doi.org/10.1145/1065010.1065036", "project_use": "R&D: комбинировать конкретное и символьное тестирование."}
+{"id": 82, "priority": "B", "type": "Статья", "title": "KLEE (2008)", "url": "https://www.usenix.org/legacy/event/osdi08/tech/full_papers/cadar/cadar.pdf", "project_use": "R&D: изучить ограничения символьного обхода путей."}
+{"id": 83, "priority": "B", "type": "Статья", "title": "UCB1 — Finite-time Analysis of Multiarmed Bandit (2002)", "url": "https://doi.org/10.1023/A:1013689704352", "project_use": "Scheduler: сравнить адаптивный выбор стратегии с round-robin."}
+{"id": 84, "priority": "B", "type": "Статья", "title": "Self-Refine (2023)", "url": "https://arxiv.org/abs/2303.17651", "project_use": "Agent: сравнить итеративное уточнение с однократной генерацией."}
+{"id": 85, "priority": "B", "type": "Датасет", "title": "BugsInPy", "url": "https://github.com/soarsmu/BugsInPy", "project_use": "Evaluation: перенос методики на реальные Python-дефекты."}
+{"id": 86, "priority": "B", "type": "Датасет", "title": "Defects4J", "url": "https://github.com/rjust/defects4j", "project_use": "R&D: методология сравнения исправных и дефектных программ."}
+{"id": 87, "priority": "B", "type": "Датасет", "title": "OpenCodeReasoning", "url": "https://huggingface.co/datasets/nvidia/OpenCodeReasoning", "project_use": "R&D: дополнительный корпус для обучения после MVP."}
+{"id": 88, "priority": "B", "type": "Соревнование", "title": "SMT-COMP", "url": "https://smt-comp.github.io/", "project_use": "R&D: сравнить решатели ограничений на ограниченных моделях."}
+{"id": 89, "priority": "B", "type": "Соревнование", "title": "SAT Competition", "url": "https://satcompetition.github.io/", "project_use": "R&D: сравнить методы поиска удовлетворяющих присваиваний."}
+{"id": 90, "priority": "B", "type": "Архив задач", "title": "ICPC", "url": "https://icpc.global/", "project_use": "Data: расширить разнообразие задач из публичных архивов."}
+{"id": 91, "priority": "B", "type": "Архив задач", "title": "Kattis", "url": "https://open.kattis.com/", "project_use": "Data: дополнительный источник задач и примеров."}
+{"id": 92, "priority": "B", "type": "Инструмент", "title": "Z3", "url": "https://github.com/Z3Prover/z3", "project_use": "Search: решать ограничения для малых алгоритмических моделей."}
+{"id": 93, "priority": "B", "type": "Инструмент", "title": "CrossHair", "url": "https://github.com/pschanely/CrossHair", "project_use": "Search: проверять свойства небольших Python-функций."}
+{"id": 94, "priority": "B", "type": "Инструмент", "title": "CBMC", "url": "https://github.com/diffblue/cbmc", "project_use": "Verifier: изучить ограниченную проверку моделей C/C++."}
+{"id": 95, "priority": "B", "type": "Инструмент", "title": "LLVM", "url": "https://github.com/llvm/llvm-project", "project_use": "Analyzer: инструментация собственного тестового кода."}
+{"id": 96, "priority": "B", "type": "Инструмент", "title": "nsjail", "url": "https://github.com/google/nsjail", "project_use": "Runner: сравнить варианты дополнительной изоляции процессов."}
+{"id": 97, "priority": "B", "type": "Инструмент", "title": "gVisor", "url": "https://github.com/google/gvisor", "project_use": "Runner: оценить дополнительную изоляцию контейнеров."}
+{"id": 98, "priority": "B", "type": "Инструмент", "title": "Outlines", "url": "https://github.com/dottxt-ai/outlines", "project_use": "Agent: структурированный вывод локальной модели."}
+{"id": 99, "priority": "B", "type": "Инструмент", "title": "vLLM", "url": "https://github.com/vllm-project/vllm", "project_use": "Inference: оценить батчинг при локальном инференсе."}
+{"id": 100, "priority": "B", "type": "Инструмент", "title": "SGLang", "url": "https://github.com/sgl-project/sglang", "project_use": "Inference: оценить переиспользование префиксов запросов."}

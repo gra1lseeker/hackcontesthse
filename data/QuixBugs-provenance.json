@@ -1,0 +1,127 @@
+[
+  {
+    "path": "LICENSE",
+    "blob_sha": "5a3f250d1a2f33b23892a76eabcef6db0c180b2f",
+    "url": "https://github.com/jkoppel/QuixBugs/blob/master/LICENSE"
+  },
+  {
+    "path": "python_programs/max_sublist_sum.py",
+    "blob_sha": "b2d79601d42b4f4a7b91c747f2ed184b6853f6e1",
+    "url": "https://github.com/jkoppel/QuixBugs/blob/master/python_programs/max_sublist_sum.py"
+  },
+  {
+    "path": "correct_python_programs/max_sublist_sum.py",
+    "blob_sha": "b717485402b95034de64a33d52aecf589fb708cc",
+    "url": "https://github.com/jkoppel/QuixBugs/blob/master/correct_python_programs/max_sublist_sum.py"
+  },
+  {
+    "path": "json_testcases/max_sublist_sum.json",
+    "blob_sha": "ef79f320e9594f2c141aaccf006175cdc26932fc",
+    "url": "https://github.com/jkoppel/QuixBugs/blob/master/json_testcases/max_sublist_sum.json"
+  },
+  {
+    "path": "python_programs/mergesort.py",
+    "blob_sha": "14faff8abb707914cc722d349c0f81d694954c66",
+    "url": "https://github.com/jkoppel/QuixBugs/blob/master/python_programs/mergesort.py"
+  },
+  {
+    "path": "correct_python_programs/mergesort.py",
+    "blob_sha": "ec2d3b15294ad40ec12469825d8071d4eec37a33",
+    "url": "https://github.com/jkoppel/QuixBugs/blob/master/correct_python_programs/mergesort.py"
+  },
+  {
+    "path": "json_testcases/mergesort.json",
+    "blob_sha": "9452f44e505ae9956919eb82890925720acffbec",
+    "url": "https://github.com/jkoppel/QuixBugs/blob/master/json_testcases/mergesort.json"
+  },
+  {
+    "path": "python_programs/lis.py",
+    "blob_sha": "82a571b1c6fed870d8af1ca3ae51b9a16d13255e",
+    "url": "https://github.com/jkoppel/QuixBugs/blob/master/python_programs/lis.py"
+  },
+  {
+    "path": "correct_python_programs/lis.py",
+    "blob_sha": "5b165427be37091aac80be9adc02a4796192e2ea",
+    "url": "https://github.com/jkoppel/QuixBugs/blob/master/correct_python_programs/lis.py"
+  },
+  {
+    "path": "json_testcases/lis.json",
+    "blob_sha": "93b8e2902f8e256580290ff1081e7f87f81c91a0",
+    "url": "https://github.com/jkoppel/QuixBugs/blob/master/json_testcases/lis.json"
+  },
+  {
+    "path": "python_programs/bitcount.py",
+    "blob_sha": "cc14d0eeded8a9b6c148019be77eed01250f6bd4",
+    "url": "https://github.com/jkoppel/QuixBugs/blob/master/python_programs/bitcount.py"
+  },
+  {
+    "path": "correct_python_programs/bitcount.py",
+    "blob_sha": "14a215b1ee3106519c0f09fe5a04c95b478ea6dc",
+    "url": "https://github.com/jkoppel/QuixBugs/blob/master/correct_python_programs/bitcount.py"
+  },
+  {
+    "path": "json_testcases/bitcount.json",
+    "blob_sha": "89635c95bbc74faea2feb08210f4d7c1d6196eea",
+    "url": "https://github.com/jkoppel/QuixBugs/blob/master/json_testcases/bitcount.json"
+  },
+  {
+    "path": "python_programs/gcd.py",
+    "blob_sha": "d0a6618748c438590f33483cde37f82b5b276295",
+    "url": "https://github.com/jkoppel/QuixBugs/blob/master/python_programs/gcd.py"
+  },
+  {
+    "path": "correct_python_programs/gcd.py",
+    "blob_sha": "2ae5d0b4e3ac6bba85ff55f8cca1819af17f1982",
+    "url": "https://github.com/jkoppel/QuixBugs/blob/master/correct_python_programs/gcd.py"
+  },
+  {
+    "path": "json_testcases/gcd.json",
+    "blob_sha": "be94d203ec68e3492eb4a70d00617837f4d630c0",
+    "url": "https://github.com/jkoppel/QuixBugs/blob/master/json_testcases/gcd.json"
+  },
+  {
+    "path": "python_programs/bucketsort.py",
+    "blob_sha": "620e64e15eb04871a0fdeeafa020003704cffad6",
+    "url": "https://github.com/jkoppel/QuixBugs/blob/master/python_programs/bucketsort.py"
+  },
+  {
+    "path": "correct_python_programs/bucketsort.py",
+    "blob_sha": "b5e7d0116d0930be1de24c06eb4b9a9f76d15870",
+    "url": "https://github.com/jkoppel/QuixBugs/blob/master/correct_python_programs/bucketsort.py"
+  },
+  {
+    "path": "json_testcases/bucketsort.json",
+    "blob_sha": "5a04a02db3dbdcf6c43169bdd01a5d468cd4303c",
+    "url": "https://github.com/jkoppel/QuixBugs/blob/master/json_testcases/bucketsort.json"
+  },
+  {
+    "path": "python_programs/quicksort.py",
+    "blob_sha": "be7a1a37cb85bc9ed3699296c0ab582380e477f4",
+    "url": "https://github.com/jkoppel/QuixBugs/blob/master/python_programs/quicksort.py"
+  },
+  {
+    "path": "correct_python_programs/quicksort.py",
+    "blob_sha": "bcd5b7e83e476ab688b7754109194ed7e79c6bf5",
+    "url": "https://github.com/jkoppel/QuixBugs/blob/master/correct_python_programs/quicksort.py"
+  },
+  {
+    "path": "json_testcases/quicksort.json",
+    "blob_sha": "0fff3e9a92984b2717a4810bc7a6248c049b908a",
+    "url": "https://github.com/jkoppel/QuixBugs/blob/master/json_testcases/quicksort.json"
+  },
+  {
+    "path": "python_programs/possible_change.py",
+    "blob_sha": "d99752a07a3fac77bbc1792579a63fb4378ba3cb",
+    "url": "https://github.com/jkoppel/QuixBugs/blob/master/python_programs/possible_change.py"
+  },
+  {
+    "path": "correct_python_programs/possible_change.py",
+    "blob_sha": "c5aa9d63cdb8ff89f55f81d50af803e163972b48",
+    "url": "https://github.com/jkoppel/QuixBugs/blob/master/correct_python_programs/possible_change.py"
+  },
+  {
+    "path": "json_testcases/possible_change.json",
+    "blob_sha": "859d8026c553179c61f036e59537ed4506f1a161",
+    "url": "https://github.com/jkoppel/QuixBugs/blob/master/json_testcases/possible_change.json"
+  }
+]

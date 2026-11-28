@@ -1,0 +1,242 @@
+{
+  "metrics": {
+    "incorrect": 5,
+    "wa_re": 3,
+    "solve_rate": 0.6,
+    "macro_family_solve": 0.5555555555555556,
+    "local_tle": 1,
+    "controls": 3,
+    "judgeable_controls": 3,
+    "false_positives": 0,
+    "control_local_tle": 0,
+    "fpr": 0.0,
+    "valid_rate": 1.0,
+    "tests": 72,
+    "qwen_calls": 0,
+    "qwen_tokens": 0,
+    "qwen_errors": 0,
+    "median_first_ms": 176
+  },
+  "pairs": [
+    {
+      "task": "quixbugs/possible_change",
+      "group": "change",
+      "candidate": "7b64a356fc2f50e4",
+      "role": "incorrect",
+      "verdict": "RE",
+      "witness": {
+        "input": "1\n",
+        "verdict": "RE",
+        "solution_id": "1",
+        "problem_id": "quixbugs/possible_change",
+        "fingerprint": "c1e870de816d21f1a2fe9d6df74eb8554b8c4768e695d4af38fca7b85c5f3f1d",
+        "explicit_id": true,
+        "strategy": "stress",
+        "validation": "domain",
+        "comparison": null,
+        "provisional": false,
+        "expected_excerpt": "1\n",
+        "observed_excerpt": "",
+        "elapsed_ms": 31.73617499987813,
+        "reproduced": true,
+        "input_sha256": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865"
+      },
+      "tests": 2,
+      "counts": {
+        "PASS": 1,
+        "RE": 1
+      },
+      "time_ms": 399,
+      "first_ms": 176,
+      "calls": 0,
+      "tokens": 0,
+      "errors": [],
+      "stop": "no runnable unsolved pairs",
+      "compile_errors": {}
+    },
+    {
+      "task": "quixbugs/possible_change",
+      "group": "change",
+      "candidate": "c6e1d1951685dd88",
+      "role": "control",
+      "verdict": "NO_RESULT",
+      "witness": null,
+      "tests": 16,
+      "counts": {
+        "PASS": 16
+      },
+      "time_ms": 524,
+      "first_ms": null,
+      "calls": 0,
+      "tokens": 0,
+      "errors": [],
+      "stop": "test budget exhausted",
+      "compile_errors": {}
+    },
+    {
+      "task": "quixbugs/bitcount",
+      "group": "bits",
+      "candidate": "f2d022b23f1d2031",
+      "role": "incorrect",
+      "verdict": "TLE_LOCAL",
+      "witness": {
+        "input": "2238\n",
+        "verdict": "TLE_LOCAL",
+        "solution_id": "1",
+        "problem_id": "quixbugs/bitcount",
+        "fingerprint": "869074a86590c1b8788a5d9288226f3486f72e26142cf8e91489022c1961a523",
+        "explicit_id": true,
+        "strategy": "random",
+        "validation": "domain",
+        "comparison": null,
+        "provisional": false,
+        "expected_excerpt": "7\n",
+        "observed_excerpt": "",
+        "elapsed_ms": 350.7594010000048,
+        "reproduced": true,
+        "input_sha256": "81e4b935f1982350e7987e40934ae107a7482fbcf0142c134a25f101227e7c36"
+      },
+      "tests": 2,
+      "counts": {
+        "PASS": 1,
+        "TLE_LOCAL": 1
+      },
+      "time_ms": 819,
+      "first_ms": 819,
+      "calls": 0,
+      "tokens": 0,
+      "errors": [],
+      "stop": "no runnable unsolved pairs",
+      "compile_errors": {}
+    },
+    {
+      "task": "quixbugs/bitcount",
+      "group": "bits",
+      "candidate": "5231dcdbda3995a4",
+      "role": "control",
+      "verdict": "NO_RESULT",
+      "witness": null,
+      "tests": 16,
+      "counts": {
+        "PASS": 16
+      },
+      "time_ms": 533,
+      "first_ms": null,
+      "calls": 0,
+      "tokens": 0,
+      "errors": [],
+      "stop": "test budget exhausted",
+      "compile_errors": {}
+    },
+    {
+      "task": "synthetic/inversions",
+      "group": "inversions",
+      "candidate": "b6dbee7f9d660efa",
+      "role": "incorrect",
+      "verdict": "WA",
+      "witness": {
+        "input": "10\n-84866051 219792422 1 1 -1000000000 0 -1 -445050441 -769946023 518579004\n",
+        "verdict": "WA",
+        "solution_id": "1",
+        "problem_id": "synthetic/inversions",
+        "fingerprint": "ae6b7a6a0ba84e159f9aff6e39d86f71dec40b00f2909d14c54152b02c4b9baa",
+        "explicit_id": true,
+        "strategy": "random",
+        "validation": "domain",
+        "comparison": "provided",
+        "provisional": false,
+        "expected_excerpt": "26\n",
+        "observed_excerpt": "27\n",
+        "elapsed_ms": 7.6878690001649375,
+        "reproduced": true,
+        "input_sha256": "84867a5fd971e066b3e136fb6bf14fa414539b82594d4bfdbf5c8dfe3e59399e"
+      },
+      "tests": 2,
+      "counts": {
+        "PASS": 1,
+        "WA": 1
+      },
+      "time_ms": 1122,
+      "first_ms": 937,
+      "calls": 0,
+      "tokens": 0,
+      "errors": [],
+      "stop": "no runnable unsolved pairs",
+      "compile_errors": {}
+    },
+    {
+      "task": "synthetic/inversions",
+      "group": "inversions",
+      "candidate": "64fd412c7164df08",
+      "role": "incorrect",
+      "verdict": "WA",
+      "witness": {
+        "input": "5\n0 -1 -445050441 -769946023 518579004\n",
+        "verdict": "WA",
+        "solution_id": "1",
+        "problem_id": "synthetic/inversions",
+        "fingerprint": "d8eab4865d9fa30fe14e9580172d965e7a9edcd02619cc8744e338480fe1dd66",
+        "explicit_id": true,
+        "strategy": "random",
+        "validation": "domain",
+        "comparison": "provided",
+        "provisional": false,
+        "expected_excerpt": "6\n",
+        "observed_excerpt": "5\n",
+        "elapsed_ms": 15.739108999923701,
+        "reproduced": true,
+        "input_sha256": "ba4732b22175ef53daa1d2af52bbf9cc93c9c994fb519a2f68138e886bacd267"
+      },
+      "tests": 2,
+      "counts": {
+        "PASS": 1,
+        "WA": 1
+      },
+      "time_ms": 373,
+      "first_ms": 136,
+      "calls": 0,
+      "tokens": 0,
+      "errors": [],
+      "stop": "no runnable unsolved pairs",
+      "compile_errors": {}
+    },
+    {
+      "task": "synthetic/inversions",
+      "group": "inversions",
+      "candidate": "f998d7e34ddda32a",
+      "role": "incorrect",
+      "verdict": "NO_RESULT",
+      "witness": null,
+      "tests": 16,
+      "counts": {
+        "PASS": 16
+      },
+      "time_ms": 655,
+      "first_ms": null,
+      "calls": 0,
+      "tokens": 0,
+      "errors": [],
+      "stop": "test budget exhausted",
+      "compile_errors": {}
+    },
+    {
+      "task": "synthetic/inversions",
+      "group": "inversions",
+      "candidate": "9dfe87d93c5a5acd",
+      "role": "control",
+      "verdict": "NO_RESULT",
+      "witness": null,
+      "tests": 16,
+      "counts": {
+        "PASS": 16
+      },
+      "time_ms": 380,
+      "first_ms": null,
+      "calls": 0,
+      "tokens": 0,
+      "errors": [],
+      "stop": "test budget exhausted",
+      "compile_errors": {}
+    }
+  ]
+}

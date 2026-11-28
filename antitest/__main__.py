@@ -13,7 +13,7 @@ from dataclasses import replace
 from pathlib import Path
 from tempfile import NamedTemporaryFile, TemporaryDirectory
 
-from . import datasets
+from . import contest_cli, datasets
 from .models import Limits, Program, Task
 from .runner import BuildError, Runner, SandboxError
 from .search import FAILURES, Budget, run_search
@@ -266,6 +266,12 @@ def main() -> int:
     preflight.add_argument("--testlib", type=Path)
     preflight.set_defaults(function=doctor)
 
+    contest_cli.configure(command, positive=positive, nonnegative=nonnegative, seconds=seconds)
+
+    from .pipeline import configure
+    configure(command, positive, nonnegative, seconds)
+    from . import sources
+    sources.configure(command, positive)
     args = root.parse_args()
     try:
         args.function(args)

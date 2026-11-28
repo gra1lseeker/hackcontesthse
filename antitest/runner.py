@@ -16,6 +16,7 @@ from .models import Limits, Program
 
 
 MAX_BYTES = 256 * 1024
+MAX_INPUT_BYTES = 4 * 1024 * 1024
 _BLOCKED = (
     "socket", "socketpair", "socketcall", "io_uring_setup", "io_uring_enter",
     "io_uring_register", "bpf", "keyctl", "add_key", "request_key", "ptrace",
@@ -96,8 +97,9 @@ class Runner:
     def _execute(
         self, command: list[str], limits: Limits, data: str, *,
         mounts: tuple[tuple[Path, str], ...] = (), build_dir: Path | None = None,
+        output_limit: int = MAX_BYTES,
     ) -> Execution:
-        if len(data.encode()) > MAX_BYTES:
+        if len(data.encode()) > MAX_INPUT_BYTES:
             return Execution("input_limit", "", "", 0, None)
         compiler = build_dir is not None
         with (self.root / ("build.bpf" if compiler else "run.bpf")).open("rb") as bpf, \
@@ -123,7 +125,7 @@ class Runner:
                 ]
             for source, destination in mounts:
                 wrapper += ["--ro-bind", str(source), destination]
-            max_file = 8 * 1024 * 1024 if compiler else MAX_BYTES
+            max_file = 8 * 1024 * 1024 if compiler else output_limit
             cpu = math.ceil(limits.time_ms / 1000) + 1
             wrapper += [
                 "--", "/usr/bin/prlimit", f"--as={limits.memory_mb * 1024 * 1024}",
@@ -158,7 +160,7 @@ class Runner:
             stdout.seek(0)
             stderr.seek(0)
             status.seek(0)
-            out = stdout.read(MAX_BYTES + 1)
+            out = stdout.read(output_limit + 1)
             err = stderr.read(8192).decode(errors="replace")
             state = status.read(8192)
         if expired and budget_limited:
@@ -168,13 +170,13 @@ class Runner:
             raise SandboxError(f"Bubblewrap did not start the program: {err.strip()}")
         if expired or returncode == 128 + signal.SIGXCPU:
             result = "timeout"
-        elif len(out) >= MAX_BYTES or returncode == 128 + signal.SIGXFSZ:
+        elif len(out) > output_limit or (returncode and len(out) == output_limit) or returncode == 128 + signal.SIGXFSZ:
             result = "output_limit"
         elif returncode:
             result = "error"
         else:
             result = "ok"
-        return Execution(result, out[:MAX_BYTES].decode(errors="replace"), err, elapsed, returncode)
+        return Execution(result, out[:output_limit].decode(errors="replace"), err, elapsed, returncode)
 
     def prepare(self, program: Program) -> None:
         if program.id in self.compiled:
@@ -218,7 +220,7 @@ class Runner:
 
     def run(
         self, program: Program, limits: Limits, data: str = "", args: tuple[str, ...] = (),
-        files: dict[str, str] | None = None,
+        files: dict[str, str] | None = None, *, output_limit: int = MAX_BYTES,
     ) -> Execution:
         self.prepare(program)
         path = self.compiled[program.id]
@@ -232,4 +234,5 @@ class Runner:
                 source = Path(directory) / name
                 source.write_text(contents, encoding="utf-8")
                 mounts.append((source, f"/cases/{name}"))
-            return self._execute([*command, *args], limits, data, mounts=tuple(mounts))
+            return self._execute([*command, *args], limits, data, mounts=tuple(mounts),
+                                 output_limit=output_limit)

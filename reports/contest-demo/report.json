@@ -1,0 +1,226 @@
+{
+  "archive_entries": 5,
+  "problem_count": 1,
+  "provisional_entries": 0,
+  "inferred_ids": [],
+  "verdicts": {
+    "WA": 5
+  },
+  "qwen_calls": 0,
+  "qwen_tokens": 0,
+  "entries": {
+    "4-2.in": {
+      "verdict": "WA",
+      "solution_id": "2",
+      "problem_id": "4",
+      "fingerprint": "940474d7b4e2e281e2ea8a152e514488cadac245a553b293b073d4758edb9b14",
+      "explicit_id": true,
+      "strategy": "official_sample",
+      "validation": "domain",
+      "comparison": "provided",
+      "provisional": false,
+      "expected_excerpt": "1\n",
+      "observed_excerpt": "0\n",
+      "elapsed_ms": 15.727762999858896,
+      "reproduced": true,
+      "input_sha256": "13885944ed39e291046ce7615096f33864338552226ba31c02317cd96dd79201"
+    },
+    "4-1.in": {
+      "verdict": "WA",
+      "solution_id": "1",
+      "problem_id": "4",
+      "fingerprint": "940474d7b4e2e281e2ea8a152e514488cadac245a553b293b073d4758edb9b14",
+      "explicit_id": true,
+      "strategy": "edge",
+      "validation": "domain",
+      "comparison": "provided",
+      "provisional": false,
+      "expected_excerpt": "-1\n",
+      "observed_excerpt": "0\n",
+      "elapsed_ms": 16.188003000024764,
+      "reproduced": true,
+      "input_sha256": "cf1f2f9e36e5c80e0d1b261dae4179a249ec8c1262224489288d266ea39aa6a4"
+    },
+    "4-5.in": {
+      "verdict": "WA",
+      "solution_id": "5",
+      "problem_id": "4",
+      "fingerprint": "940474d7b4e2e281e2ea8a152e514488cadac245a553b293b073d4758edb9b14",
+      "explicit_id": true,
+      "strategy": "edge",
+      "validation": "domain",
+      "comparison": "provided",
+      "provisional": false,
+      "expected_excerpt": "-1\n",
+      "observed_excerpt": "1\n",
+      "elapsed_ms": 15.642497000044386,
+      "reproduced": true,
+      "input_sha256": "cf1f2f9e36e5c80e0d1b261dae4179a249ec8c1262224489288d266ea39aa6a4"
+    },
+    "4-3.in": {
+      "verdict": "WA",
+      "solution_id": "3",
+      "problem_id": "4",
+      "fingerprint": "940474d7b4e2e281e2ea8a152e514488cadac245a553b293b073d4758edb9b14",
+      "explicit_id": true,
+      "strategy": "random",
+      "validation": "domain",
+      "comparison": "provided",
+      "provisional": false,
+      "expected_excerpt": "-2\n",
+      "observed_excerpt": "-1\n",
+      "elapsed_ms": 16.46159599999919,
+      "reproduced": true,
+      "input_sha256": "898493788c357da8c3a48f3d700bd671fcc57779cc7eeb343f115369e1cd29a2"
+    },
+    "4-4.in": {
+      "verdict": "WA",
+      "solution_id": "4",
+      "problem_id": "4",
+      "fingerprint": "940474d7b4e2e281e2ea8a152e514488cadac245a553b293b073d4758edb9b14",
+      "explicit_id": true,
+      "strategy": "random",
+      "validation": "domain",
+      "comparison": "provided",
+      "provisional": false,
+      "expected_excerpt": "-1\n",
+      "observed_excerpt": "0\n",
+      "elapsed_ms": 15.71333699985189,
+      "reproduced": true,
+      "input_sha256": "9e0e90fbfb479aef340f9358d34d2bf37a4ce8d83e2a57c555e50959e1311c03"
+    }
+  },
+  "problems": [
+    {
+      "problem_id": "4",
+      "stop": "no runnable unsolved pairs",
+      "tested_inputs": 4,
+      "solver_checks": 13,
+      "verdicts_by_strategy": {
+        "official_sample:PASS": 4,
+        "official_sample:WA": 1,
+        "edge:WA": 2,
+        "edge:PASS": 2,
+        "mutate:PASS": 2,
+        "random:WA": 2
+      },
+      "confirmed_by_strategy": {
+        "official_sample": 1,
+        "edge": 2,
+        "random": 2
+      },
+      "compile_errors": {},
+      "qwen_calls": 0,
+      "qwen_tokens": 0,
+      "qwen_errors": [],
+      "rounds": [],
+      "last_feedback": [
+        {
+          "strategy": "official_sample",
+          "verdict": "WA",
+          "solution": "2",
+          "input": "2\n1 2\n",
+          "detail": null,
+          "elapsed_ms": 15.78522900013013
+        },
+        {
+          "strategy": "official_sample",
+          "verdict": "PASS",
+          "solution": "3",
+          "input": "2\n1 2\n",
+          "detail": null,
+          "elapsed_ms": 34.505528000181585
+        },
+        {
+          "strategy": "official_sample",
+          "verdict": "PASS",
+          "solution": "4",
+          "input": "2\n1 2\n",
+          "detail": null,
+          "elapsed_ms": 15.80182399993646
+        },
+        {
+          "strategy": "official_sample",
+          "verdict": "PASS",
+          "solution": "5",
+          "input": "2\n1 2\n",
+          "detail": null,
+          "elapsed_ms": 15.696685999955662
+        },
+        {
+          "strategy": "edge",
+          "verdict": "WA",
+          "solution": "1",
+          "input": "1\n-9\n",
+          "detail": null,
+          "elapsed_ms": 15.610848000051192
+        },
+        {
+          "strategy": "edge",
+          "verdict": "PASS",
+          "solution": "3",
+          "input": "1\n-9\n",
+          "detail": null,
+          "elapsed_ms": 15.612672000088423
+        },
+        {
+          "strategy": "edge",
+          "verdict": "PASS",
+          "solution": "4",
+          "input": "1\n-9\n",
+          "detail": null,
+          "elapsed_ms": 15.666613000121288
+        },
+        {
+          "strategy": "edge",
+          "verdict": "WA",
+          "solution": "5",
+          "input": "1\n-9\n",
+          "detail": null,
+          "elapsed_ms": 15.631819999953223
+        },
+        {
+          "strategy": "mutate",
+          "verdict": "PASS",
+          "solution": "3",
+          "input": "2\n2 1\n",
+          "detail": null,
+          "elapsed_ms": 15.721589000122549
+        },
+        {
+          "strategy": "mutate",
+          "verdict": "PASS",
+          "solution": "4",
+          "input": "2\n2 1\n",
+          "detail": null,
+          "elapsed_ms": 15.634718999990582
+        },
+        {
+          "strategy": "random",
+          "verdict": "WA",
+          "solution": "3",
+          "input": "4\n-9 1 -1 -1\n",
+          "detail": null,
+          "elapsed_ms": 15.597828999943886
+        },
+        {
+          "strategy": "random",
+          "verdict": "WA",
+          "solution": "4",
+          "input": "4\n-9 1 -1 -1\n",
+          "detail": null,
+          "elapsed_ms": 15.734047000023565
+        }
+      ],
+      "first_counterexample_ms": {
+        "2": 67,
+        "1": 502,
+        "5": 673,
+        "3": 871,
+        "4": 1071
+      },
+      "remaining": [],
+      "elapsed_ms": 1391
+    }
+  ]
+}

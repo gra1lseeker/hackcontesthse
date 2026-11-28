@@ -99,6 +99,7 @@ class Orchestrator:
                         self.board.post("complexity_agent", "feedback",
                                         elapsed_ms=judgement.elapsed_ms, strategy=proposal.strategy)
                 if judgement.verdict in FAILURES:
+                    oracle.evict(proposal.input)
                     confirmed = oracle.judge(proposal.input, self.candidate)
                     self.record(proposal, confirmed, "confirmation")
                     if confirmed.verdict == judgement.verdict:
@@ -167,6 +168,7 @@ class Orchestrator:
                 self.record(proposal, judgement, "minimize")
                 if judgement.verdict != verdict.verdict:
                     continue
+                oracle.evict(data)
                 confirmation = oracle.judge(data, self.candidate)
                 self.record(proposal, confirmation, "confirmation")
                 if confirmation.verdict == verdict.verdict:
