@@ -147,3 +147,55 @@ def graph_chains(task: Task) -> Iterator[tuple[str, str]]:
         edges = [(index, index + 1) for index in range(1, size)]
         body = [f"{size} {len(edges)}"] + [f"{a} {b}" for a, b in edges] + [f"1 {size}"]
         yield "detector_chain", "\n".join(body) + "\n"
+
+
+def strings(task: Task) -> Iterator[tuple[str, str]]:
+    """Растягивает строковые токены примера до предельных длин."""
+    for sample in task.samples[:2]:
+        for match in re.finditer(r"[A-Za-z]{2,}", sample):
+            for size in (16, 64, 512, 2000):
+                token = ("a" if match.group()[0].islower() else "A") * size
+                yield "detector_string", sample[:match.start()] + token + sample[match.end():]
+
+
+def reversed_rows(task: Task) -> Iterator[tuple[str, str]]:
+    """Меняет порядок строк тела: обратный и сортированный."""
+    shape = layout(task.samples)
+    if shape is None:
+        return
+    header, width, single_line = shape["header"], shape["width"], shape["single_line"]
+    values = numbers(task.samples[0])
+    if not values:
+        return
+    count = (len(values) - header) // width
+    if count < 2:
+        return
+    rows = [values[header + index * width: header + (index + 1) * width] for index in range(count)]
+    for label, order in (("reverse", list(reversed(rows))), ("sorted", sorted(rows))):
+        yield f"detector_{label}", render(count, values[1:header], order, single_line)
+
+
+ANCHORS = (0, 1, 2, 10**9, 10**9 + 7, 998244353, 2**31 - 1, 999999937)
+
+
+def anchors(task: Task) -> Iterator[tuple[str, str]]:
+    """Подставляет опорные константы: простые, модули, пределы."""
+    for sample in task.samples[:2]:
+        for match in NUMBER.finditer(sample):
+            original = int(match.group(1))
+            for value in ANCHORS:
+                if value != original:
+                    yield "detector_anchor", sample[:match.start()] + str(value) + sample[match.end():]
+
+
+def char_variants(task: Task) -> Iterator[tuple[str, str]]:
+    """Меняет символы строк на служебные: вопросы, нули, девятки, крайние буквы."""
+    for sample in task.samples[:2]:
+        for match in re.finditer(r"[A-Za-z0-9]{1,}", sample):
+            token = match.group()
+            for position in dict.fromkeys((0, len(token) // 2, len(token) - 1)):
+                for char in "?09zA":
+                    if token[position] == char:
+                        continue
+                    changed = token[:position] + char + token[position + 1:]
+                    yield "detector_char", sample[:match.start()] + changed + sample[match.end():]

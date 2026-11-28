@@ -38,14 +38,18 @@ def main() -> int:
     parser.add_argument("--out", default="best_out")
     parser.add_argument("--adapters", default="llm_out",
                         help="каталог готовых адаптеров; пустой — генерировать моделью")
+    parser.add_argument("--no-model", action="store_true",
+                        help="работать без модели: только бесплатные стратегии")
     parser.add_argument("--no-hand-validators", action="store_true",
                         help="строить валидатор моделью, как на закрытых задачах")
     args = parser.parse_args()
 
     client = Client.from_env()
     if not client.available():
-        print("нет ключа модели")
-        return 2
+        if not args.no_model:
+            print("нет ключа модели")
+            return 2
+        client = None
 
     root = Path(args.problems)
     out = Path(args.out)
@@ -63,7 +67,7 @@ def main() -> int:
             candidate = adapters.ModuleAdapter.load(path)
             if adapters.selfcheck(candidate, task)["ok"]:
                 adapter = candidate
-        if adapter is None:
+        if adapter is None and not args.no_model:
             try:
                 hints = ""
                 try:
@@ -90,6 +94,11 @@ def main() -> int:
         known = getattr(validators, "VALIDATORS", {})
         if tid in known and not args.no_hand_validators:
             validator = lambda text, tid=tid: validators.validate(tid, text)[0]
+        elif args.no_model:
+            def validator(text, task=task):
+                result = runner.run(task.correct, text, task.limits.time_s, task.limits.memory_mb)
+                return result.verdict == "OK" and result.elapsed <= task.limits.time_s
+            print(f"задача {tid}: режим без модели, валидатор по эталону")
         else:
             built = validators_agent.build_validator(task, client, out / f"val{tid}", log=print)
             validator = ((lambda text, program=built: runner.run(program, text, 6.0, 256).verdict == "OK")
@@ -103,7 +112,7 @@ def main() -> int:
             else:
                 print(f"задача {tid}: валидатор построен моделью")
         checker = None
-        if checkers.multiple_answers(task, client):
+        if not args.no_model and checkers.multiple_answers(task, client):
             checker = checkers.build_checker(task, client, out / f"val{tid}")
             print(f"задача {tid}: чекер {'построен' if checker else 'не построен'}")
         started = time.monotonic()
