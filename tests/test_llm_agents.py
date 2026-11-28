@@ -76,6 +76,8 @@ class LlmAgentsParsingTests(unittest.TestCase):
         for task, cands in loaded:
             self.assertGreaterEqual(len(cands), 1)
             self.assertLessEqual(len(cands), 2)
+            for seed in task.seeds:
+                self.assertIn(seed.origin, {"sample", "contest_sample", "public_tests", "statement_sample"})
             for name in cands:
                 self.assertNotIn("/", name)
 

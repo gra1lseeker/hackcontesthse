@@ -67,13 +67,17 @@ def _check_generator_syntax(code: str) -> str | None:
     return None
 
 
-def _verify_samples(prog: Program, task: Task, runner: Runner) -> str | None:
-    for idx, seed in enumerate(task.seeds):
-        if not seed.official:
-            continue
+def _verify_samples(prog: Program, task: Task, runner: Runner, *, check_extra_token: bool = False) -> str | None:
+    official_seeds = [s for s in task.seeds if s.official]
+    for idx, seed in enumerate(official_seeds):
         res = runner.run(prog, TOOL_LIMITS, seed.input)
         if res.status != "ok":
             return f"Официальный пример #{idx + 1} отклонён (status={res.status}): {res.stderr[:250]}"
+    if check_extra_token and official_seeds and not re.search(r"\bEOF\b|end of file|конца файла", task.statement, re.I):
+        mutated = official_seeds[0].input.rstrip("\r\n") + "\n999999999999 999999999999\n"
+        bad = runner.run(prog, TOOL_LIMITS, mutated)
+        if bad.status == "ok":
+            return "Валидатор ошибочно ПРИНЯЛ вход с лишними токенами в конце файла — проверь pos == len(tokens) и точное число элементов в каждой строке!"
     return None
 
 
@@ -161,7 +165,7 @@ def build_validator(task: Task, runner: Runner, board: Blackboard, *, calibrate:
             feedback = str(err)
             continue
 
-        sample_err = _verify_samples(prog, task, runner)
+        sample_err = _verify_samples(prog, task, runner, check_extra_token=(attempt < 2))
         if sample_err is None:
             board.post("validator_agent", "ready", task=task.id, attempts=attempt + 1)
             return _calibrate_validator(prog, task, runner, board) if calibrate else prog
@@ -283,7 +287,7 @@ def _generate_script(system_prompt: str, user_prompt: str, role: str, runner: Ru
     feedback = ""
     for _ in range(2):
         msg = user_prompt if not feedback else f"{user_prompt}\n\nПредыдущий код не прошёл проверку:\n{feedback}"
-        reply = llm.chat([{"role": "system", "content": system_prompt}, {"role": "user", "content": msg}], role=role, max_tokens=1400)
+        reply = llm.chat([{"role": "system", "content": system_prompt}, {"role": "user", "content": msg}], role=role, max_tokens=2200)
         code = extract_python_code(reply)
         syn_err = _check_generator_syntax(code)
         if syn_err:

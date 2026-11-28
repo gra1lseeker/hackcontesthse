@@ -110,13 +110,15 @@ def load_problems_input(
         return loaded[:max_tasks] if max_tasks > 0 else loaded
 
     from .datasets import load as load_dataset
+    from .learning import public_task
 
     items: list[tuple[Task, dict[str, Program]]] = []
-    for task in load_dataset(source):
-        if split and str(task.metadata.get("split", "")) != split:
+    for raw_task in load_dataset(source):
+        if split and str(raw_task.metadata.get("split", "")) != split:
             continue
-        if not task.references or not task.candidates:
+        if not raw_task.references or not raw_task.candidates:
             continue
+        task = public_task(raw_task)
         cands = task.candidates[:max_candidates] if max_candidates > 0 else task.candidates
         stem = _safe_task_stem(task.id)
         cand_map = {f"{stem}-{idx}": prog for idx, prog in enumerate(cands, start=1)}
