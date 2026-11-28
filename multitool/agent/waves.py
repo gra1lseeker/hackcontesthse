@@ -161,6 +161,9 @@ def collect(task: Task, pending: dict, client, validator, seconds: float,
     detector_pool.extend(detectors.reversed_rows(task))
     detector_pool.extend(detectors.anchors(task))
     detector_pool.extend(detectors.char_variants(task))
+    detector_pool.extend(detectors.short_strings(task))
+    detector_pool.extend(detectors.binary_strings(task))
+    detector_pool.extend(detectors.equal_values(task))
     before = len(hits)
     for strategy, data in detector_pool:
         if not pending or time.monotonic() > deadline:
