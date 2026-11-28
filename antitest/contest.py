@@ -238,6 +238,16 @@ class ContestSearch:
                 task = replace(task, comparison="tokens")
             else:
                 self.qwen_errors.append("token comparison disagrees with official samples")
+        elif task.comparison == "unknown" and not plan.token_comparison_safe and plan.checker is not None:
+            try:
+                chk = Program("python3", plan.checker)
+                if self.checker_works(chk):
+                    self.comparison_source = "qwen"
+                    task = replace(task, comparison="checker", checker=chk)
+                else:
+                    self.qwen_errors.append("checker failed sanity checks")
+            except (ValueError, BuildError, UnicodeError) as error:
+                self.qwen_errors.append(f"checker rejected: {type(error).__name__}")
         if task is not self.task:
             self.task = task
             self.oracle = OracleAgent(task, self.runner, self.budget.min_references)
@@ -274,6 +284,27 @@ class ContestSearch:
         except BuildError:
             return False
         return True
+
+    def checker_works(self, checker: Program) -> bool:
+        self.runner.prepare(checker)
+        checked = 0
+        for seed in self.task.seeds[:8]:
+            if seed.output is None:
+                continue
+            good = self.runner.run(
+                checker, TOOL_LIMITS, args=("/cases/input", "/cases/output", "/cases/answer"),
+                files={"input": seed.input, "output": seed.output, "answer": seed.output},
+            )
+            if good.status != "ok":
+                return False
+            bad = self.runner.run(
+                checker, TOOL_LIMITS, args=("/cases/input", "/cases/output", "/cases/answer"),
+                files={"input": seed.input, "output": "___INVALID_GARBAGE___\n", "answer": seed.output},
+            )
+            if bad.status == "ok":
+                return False
+            checked += 1
+        return checked > 0
 
     def qwen_round(self, index: int) -> None:
         remaining_seconds = self.runner.deadline - time.monotonic()

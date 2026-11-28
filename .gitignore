@@ -6,3 +6,9 @@ work/
 countertests/
 .pytest_cache/
 .venv/
+.conda*/
+runs/
+*.sqlite
+*.sqlite3
+*.sqlite-*
+problems.zip

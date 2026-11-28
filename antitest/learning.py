@@ -152,7 +152,21 @@ def read_policy(path):
 
 
 def enrich(context, profile, bank):
+    from . import rag
     code = ' '.join(c.get('code', '') for c in context.get('candidates', []))
-    return {**context, 'role': ROLES[min(max(context.get('round', 1) - 1, 0), 1)], 'search_instruction': PROFILES[profile],
-            'training_examples': few_shots(bank, context.get('statement', ''), code, context.get('group')),
-            'example_use': 'These are analogies from other training problems. Derive fresh stdin matching the current specification.'}
+    statement = context.get('statement', '')
+    round_num = max(1, int(context.get('round', 1)))
+    # При каждом новом раунде сдвигаем окно через exclude_ids, чтобы модель получала свежие гипотезы
+    excluded: set[str] = set()
+    for _ in range(min(round_num - 1, 3)):
+        prev = rag.retrieve(statement, code, top_k=3, exclude_ids=excluded)
+        excluded.update(c.id for c in prev)
+    rag_cards = rag.retrieve(statement, code, top_k=5, exclude_ids=excluded)
+    return {
+        **context,
+        'role': ROLES[min(round_num - 1, 1)],
+        'search_instruction': PROFILES[profile],
+        'rag_hypotheses': [{'id': c.id, 'category': c.category, 'title': c.title, 'hint': c.hint} for c in rag_cards],
+        'training_examples': few_shots(bank, statement, code, context.get('group')),
+        'example_use': 'These are analogies from other training problems. Derive fresh stdin matching the current specification.',
+    }
