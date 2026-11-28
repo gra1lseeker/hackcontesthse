@@ -47,7 +47,7 @@ class ContestTask:
 
 
 def token(client: Path | None) -> str | None:
-    environment = os.environ.get("HACK_TOKEN") or os.environ.get("TEAM_API_KEY")
+    environment = os.environ.get("HACK_TOKEN") or os.environ.get("TEAM_API_KEY") or os.environ.get("OPENAI_API_KEY")
     if environment:
         return environment.strip()
     location = os.environ.get("HACK_TOKEN_FILE")

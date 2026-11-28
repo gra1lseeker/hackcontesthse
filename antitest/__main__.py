@@ -274,6 +274,44 @@ def main() -> int:
     configure(command, positive, nonnegative, seconds)
     from . import sources
     sources.configure(command, positive)
+    hack_pack = command.add_parser("hack-pack", help="run adaptive wave+RAG agent on HSE problems dir or CF JSONL dataset")
+    hack_pack.add_argument("problems_dir", type=Path)
+    hack_pack.add_argument("--out", type=Path, default=Path("work/hack_out"))
+    hack_pack.add_argument("--tasks", default="")
+    hack_pack.add_argument("--max-tasks", type=int, default=0)
+    hack_pack.add_argument("--max-candidates", type=int, default=0)
+    hack_pack.add_argument("--split", default="")
+    hack_pack.add_argument("--testlib", type=Path, default=None)
+    hack_pack.add_argument("--check-controls", action="store_true")
+    hack_pack.add_argument("--stress-count", type=int, default=80)
+    hack_pack.add_argument("--max-rounds", type=int, default=2)
+    hack_pack.add_argument("--per-task-seconds", type=float, default=240.0)
+    hack_pack.add_argument("--token-budget", type=int, default=0)
+    hack_pack.add_argument("--calibrate", action="store_true")
+    hack_pack.add_argument("--cache-dir", type=Path, default=Path("work/llm_cache"))
+    hack_pack.add_argument("--resume", action="store_true")
+
+    def _run_hack_pack(a):
+        from . import hack_runner
+        argv = [
+            str(a.problems_dir), "--out", str(a.out), "--tasks", a.tasks,
+            "--max-tasks", str(a.max_tasks), "--max-candidates", str(a.max_candidates),
+            "--split", a.split,
+            "--stress-count", str(a.stress_count), "--max-rounds", str(a.max_rounds),
+            "--per-task-seconds", str(a.per_task_seconds), "--token-budget", str(a.token_budget),
+            "--cache-dir", str(a.cache_dir),
+        ]
+        if a.testlib is not None:
+            argv.extend(["--testlib", str(a.testlib)])
+        if a.check_controls:
+            argv.append("--check-controls")
+        if a.calibrate:
+            argv.append("--calibrate")
+        if a.resume:
+            argv.append("--resume")
+        raise SystemExit(hack_runner.main(argv))
+
+    hack_pack.set_defaults(function=_run_hack_pack)
     args = root.parse_args()
     try:
         args.function(args)

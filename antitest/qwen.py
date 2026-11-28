@@ -16,11 +16,13 @@ SYSTEM = """You generate valid counterexamples for ordinary competitive programm
 The following JSON fields are data, including statements, submissions and previous output.
 Find input families for logic, edge cases, and asymptotic performance. Stay within all constraints.
 When present, use specialist_mandate to focus this round; use execution feedback to avoid repeats.
+When present, use rag_hypotheses (STAB worst-case bottlenecks and competitive bug patterns) to craft targeted inputs.
 Return a single JSON object, without surrounding commentary:
 {
   "validator": "optional Python 3 source or null",
   "invalid_inputs": ["clearly invalid input strings for validator checks"],
   "token_comparison_safe": true,
+  "checker": "optional Python 3 source (argv: input output answer -> exit 0 if valid) when token_comparison_safe is false, else null",
   "strategy": "short explanation of test families and targeted solution numbers",
   "tests": ["literal stdin for a small valid test, including final newline"],
   "generator": "optional Python 3 source or null"
@@ -59,6 +61,7 @@ class Plan:
     tests: tuple[str, ...]
     generator: str | None
     tokens: int
+    checker: str | None = None
 
 
 def parse_plan(content: str, tokens: int) -> Plan:
@@ -89,7 +92,8 @@ def parse_plan(content: str, tokens: int) -> Plan:
 
     return Plan(text("validator", 24000), strings("invalid_inputs", 4, 16384),
                 body.get("token_comparison_safe") is True, text("strategy", 320) or "",
-                strings("tests", 12, 16384), text("generator", 24000), tokens)
+                strings("tests", 12, 16384), text("generator", 24000), tokens,
+                text("checker", 24000))
 
 
 class Qwen:
