@@ -147,7 +147,17 @@ def build_validator(task: Task, runner: Runner, board: Blackboard, *, calibrate:
 
     feedback = ""
     for attempt in range(3):
-        msg = user_prompt if not feedback else f"{user_prompt}\n\nПредыдущая версия упала со следующей ошибкой, исправь:\n{feedback}"
+        if not feedback:
+            msg = user_prompt
+        elif attempt == 2:
+            msg = (
+                f"{user_prompt}\n\nПредыдущая версия упала со следующей ошибкой:\n{feedback}\n\n"
+                "ВАЖНО (упрощённый режим): НЕ проверяй решаемость, арифметические связи или логику задачи — "
+                "проверь ТОЛЬКО точное число токенов/строк, типы данных (int/str) и числовые диапазоны из раздела «Формат ввода»! "
+                "10–25 строк чистого Python без комментариев."
+            )
+        else:
+            msg = f"{user_prompt}\n\nПредыдущая версия упала со следующей ошибкой, исправь (НЕ решай саму задачу в валидаторе!):\n{feedback}"
         reply = llm.chat(
             [{"role": "system", "content": prompts.VALIDATOR_SYSTEM}, {"role": "user", "content": msg}],
             role="validator",
@@ -374,6 +384,7 @@ class TaskSession:
     edge_gen: Program | None = None
     stress_gen: Program | None = None
     stress_attempted: bool = False
+    rag_db: object | None = None
 
 
 def prepare_task_session(
@@ -383,6 +394,7 @@ def prepare_task_session(
     board: Blackboard,
     *,
     calibrate: bool = False,
+    rag_db: object | None = None,
 ) -> TaskSession:
     """Готовит валидатор (опционально с калибровкой), чекер и краевой генератор."""
     validator = build_validator(task, runner, board, calibrate=calibrate)
@@ -390,8 +402,14 @@ def prepare_task_session(
         task = replace(task, validator=validator)
     task = detect_checker_if_needed(task, runner, board)
 
-    edge_gen = _generate_script(prompts.EDGE_GENERATOR_SYSTEM, f"Условие задачи:\n{_clip_statement(task.statement, 3200)}", "edge_gen", runner)
-    return TaskSession(task=task, candidates=candidates, runner=runner, board=board, edge_gen=edge_gen)
+    edge_gen = None
+    if task.validator is not None or task.domain is not None:
+        samples = "\n---\n".join(s.input.strip() for s in task.seeds[:2] if s.official)
+        edge_prompt = f"Условие задачи:\n{_clip_statement(task.statement, 3200)}"
+        if samples:
+            edge_prompt += f"\n\nПримеры ВВОДА (печатай данные строго в этом формате, НЕ ответ!):\n{samples}"
+        edge_gen = _generate_script(prompts.EDGE_GENERATOR_SYSTEM, edge_prompt, "edge_gen", runner)
+    return TaskSession(task=task, candidates=candidates, runner=runner, board=board, edge_gen=edge_gen, rag_db=rag_db)
 
 
 def _selfcheck_stress_gen(
@@ -536,6 +554,8 @@ def sweep_shared_waves(
         if not active:
             break
         test_input_on_active(seed.input, "sample", w0_stats)
+    if session.task.validator is None and session.task.domain is None:
+        return hits, seen, shared_history
     for prop in islice(framework_proposals(session.task.seeds, 0), 32):
         if not active or (deadline is not None and time.monotonic() >= deadline):
             break
@@ -679,8 +699,13 @@ def attack_candidate(
                 if oracle.judge(inp, candidate).verdict == j.verdict:
                     return {"candidate": cand_name, "status": j.verdict, "strategy": prop.strategy, "input": inp, "elapsed_ms": round((time.monotonic() - started) * 1000)}
 
-    cards = rag.retrieve(session.task.statement, candidate.code, top_k=4)
-    shown_rag_ids: set[str] = {c.id for c in cards}
+    if session.rag_db is not None:
+        cards = session.rag_db.search(session.task.statement, candidate.code, top_k=4)  # type: ignore[attr-defined]
+        session.rag_db.record_shown([c.id for c in cards])  # type: ignore[attr-defined]
+    else:
+        cards = rag.retrieve(session.task.statement, candidate.code, top_k=4)
+    active_rag_ids: list[str] = [c.id for c in cards]
+    shown_rag_ids: set[str] = set(active_rag_ids)
     hints_text = rag.format_hints(cards)
     order, router_info = choose_strategy_order(session.task, candidate, cards)
     if skip_shared_waves:
@@ -719,6 +744,21 @@ def attack_candidate(
         elif stage == "tle_stab":
             hit, j, note = _run_tle_stage(session, candidate, oracle, seen, hints_text)
             if hit and j:
+                if session.rag_db is not None:
+                    session.rag_db.record_outcome(  # type: ignore[attr-defined]
+                        active_rag_ids,
+                        hit=True,
+                        experience={
+                            "task_id": session.task.id,
+                            "candidate": cand_name,
+                            "language": candidate.language,
+                            "verdict": j.verdict,
+                            "strategy": "wave_tle_stab",
+                            "hypothesis": note,
+                            "code_signals": sorted(rag._extract_code_signals(candidate.code)),
+                            "witness_preview": hit[:180],
+                        },
+                    )
                 return {"candidate": cand_name, "status": j.verdict, "strategy": "wave_tle_stab", "hypothesis": note, "input": hit, "elapsed_ms": round((time.monotonic() - started) * 1000)}
             history_lines.append(note)
 
@@ -727,16 +767,26 @@ def attack_candidate(
                 if deadline is not None and time.monotonic() >= deadline:
                     break
                 if round_idx > 1:
-                    next_cards = rag.retrieve(
-                        session.task.statement,
-                        candidate.code,
-                        top_k=4,
-                        exclude_ids=shown_rag_ids,
-                    )
+                    if session.rag_db is not None:
+                        next_cards = session.rag_db.search(  # type: ignore[attr-defined]
+                            session.task.statement,
+                            candidate.code,
+                            top_k=4,
+                            exclude_ids=shown_rag_ids,
+                        )
+                        session.rag_db.record_shown([c.id for c in next_cards])  # type: ignore[attr-defined]
+                    else:
+                        next_cards = rag.retrieve(
+                            session.task.statement,
+                            candidate.code,
+                            top_k=4,
+                            exclude_ids=shown_rag_ids,
+                        )
                     if next_cards:
-                        shown_rag_ids.update(c.id for c in next_cards)
+                        active_rag_ids = [c.id for c in next_cards]
+                        shown_rag_ids.update(active_rag_ids)
                         hints_text = rag.format_hints(next_cards)
-                        session.board.post("rag", "rotate", candidate=cand_name, round=round_idx, rag_ids=[c.id for c in next_cards])
+                        session.board.post("rag", "rotate", candidate=cand_name, round=round_idx, rag_ids=active_rag_ids)
                 hist_block = "\n".join(history_lines[-4:]) if history_lines else "(пока попыток не было)"
                 user_msg = (
                     f"### Условие задачи\n{_clip_statement(session.task.statement, 2400)}\n\n"
@@ -797,6 +847,21 @@ def attack_candidate(
                     gen_prog, 10, session.runner, oracle, candidate, seen, session.board, f"wave3_round{round_idx}"
                 )
                 if hit and j:
+                    if session.rag_db is not None:
+                        session.rag_db.record_outcome(  # type: ignore[attr-defined]
+                            active_rag_ids,
+                            hit=True,
+                            experience={
+                                "task_id": session.task.id,
+                                "candidate": cand_name,
+                                "language": candidate.language,
+                                "verdict": j.verdict,
+                                "strategy": f"wave3_round{round_idx}",
+                                "hypothesis": hyp,
+                                "code_signals": sorted(rag._extract_code_signals(candidate.code)),
+                                "witness_preview": hit[:180],
+                            },
+                        )
                     return {
                         "candidate": cand_name,
                         "status": j.verdict,

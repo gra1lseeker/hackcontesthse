@@ -289,6 +289,7 @@ def main() -> int:
     hack_pack.add_argument("--token-budget", type=int, default=0)
     hack_pack.add_argument("--calibrate", action="store_true")
     hack_pack.add_argument("--cache-dir", type=Path, default=Path("work/llm_cache"))
+    hack_pack.add_argument("--rag-db", default="work/rag.sqlite")
     hack_pack.add_argument("--resume", action="store_true")
 
     def _run_hack_pack(a):
@@ -299,7 +300,7 @@ def main() -> int:
             "--split", a.split,
             "--stress-count", str(a.stress_count), "--max-rounds", str(a.max_rounds),
             "--per-task-seconds", str(a.per_task_seconds), "--token-budget", str(a.token_budget),
-            "--cache-dir", str(a.cache_dir),
+            "--cache-dir", str(a.cache_dir), "--rag-db", a.rag_db,
         ]
         if a.testlib is not None:
             argv.extend(["--testlib", str(a.testlib)])
@@ -312,6 +313,45 @@ def main() -> int:
         raise SystemExit(hack_runner.main(argv))
 
     hack_pack.set_defaults(function=_run_hack_pack)
+
+    rag_sync = command.add_parser("rag-sync", help="sync SQLite FTS5 RAG database from knowledge JSONL, train corpus, CF corpus, reports and CF hacks")
+    rag_sync.add_argument("--db", type=Path, default=Path("work/rag.sqlite"))
+    rag_sync.add_argument("--train", type=Path, action="append", default=[])
+    rag_sync.add_argument("--corpus", type=Path, action="append", default=[])
+    rag_sync.add_argument("--max-corpus", type=int, default=2500)
+    rag_sync.add_argument("--report", type=Path, action="append", default=[])
+    rag_sync.add_argument("--cf-hacks", type=Path, action="append", default=[])
+    rag_sync.add_argument("--export-gz", type=Path, default=None, help="export CF precedents into compact .jsonl.gz for Git")
+
+    def _run_rag_sync(a):
+        from .rag_db import RagDB
+
+        with RagDB(a.db, auto_sync=False) as db:
+            summary = {"kb": db.sync_knowledge_dir(), "train": 0, "corpus": 0, "report": 0, "cf_hacks": 0, "exported_gz": 0}
+            for p in a.train:
+                summary["train"] += db.ingest_train_verified(p)
+            for p in a.corpus:
+                summary["corpus"] += db.ingest_codecontests_corpus(p, max_cards=a.max_corpus)
+            for p in a.report:
+                summary["report"] += db.ingest_report(p)
+            for p in a.cf_hacks:
+                summary["cf_hacks"] += db.ingest_cf_hacks(p)
+            if a.export_gz is not None:
+                summary["exported_gz"] = db.export_precedents_gz(a.export_gz)
+            emit({"ingested": summary, "stats": db.stats()})
+
+    rag_sync.set_defaults(function=_run_rag_sync)
+
+    rag_stats = command.add_parser("rag-stats", help="show SQLite FTS5 RAG database statistics")
+    rag_stats.add_argument("--db", type=Path, default=Path("work/rag.sqlite"))
+
+    def _run_rag_stats(a):
+        from .rag_db import RagDB
+
+        with RagDB(a.db) as db:
+            emit(db.stats())
+
+    rag_stats.set_defaults(function=_run_rag_stats)
     args = root.parse_args()
     try:
         args.function(args)

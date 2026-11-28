@@ -14,6 +14,7 @@ from .blackboard import Blackboard
 from .hackathon_io import load_problems_input, pack_counterexamples_zip
 from .llm_agents import FAILURES, attack_candidate, prepare_task_session, sweep_shared_waves
 from .oracle import OracleAgent
+from .rag_db import RagDB
 from .retry import LLMUnavailable, too_large
 from .runner import Runner
 
@@ -89,6 +90,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--token-budget", type=int, default=0, help="Мягкий лимит токенов (prompt+completion) на прогон, 0=без лимита")
     parser.add_argument("--calibrate", action="store_true", help="Включить доп. раунд калибровки валидатора")
     parser.add_argument("--cache-dir", type=Path, default=Path("work/llm_cache"), help="Кэш ответов LLM")
+    parser.add_argument("--rag-db", default="work/rag.sqlite", help="Путь к SQLite FTS5 БД RAG (пусто = без БД)")
     parser.add_argument("--resume", action="store_true", help="Подхватить уже найденные .in из <out>/witnesses")
     args = parser.parse_args(argv)
 
@@ -128,7 +130,18 @@ def main(argv: list[str] | None = None) -> int:
     total_targets = sum(len(c) for _, c in (all_problems if (args.resume and selected) else problems))
     zip_path = out_dir / "submission.zip"
 
-    with TemporaryDirectory(prefix="antitest-hack-") as tmp, Blackboard(out_dir / "trace.sqlite") as board:
+    from contextlib import ExitStack
+
+    with ExitStack() as stack:
+        rag_db: RagDB | None = None
+        if args.rag_db:
+            rag_db = stack.enter_context(RagDB(Path(args.rag_db)))
+            rag_db.sync_knowledge_dir()
+            default_train = Path(__file__).resolve().parents[1] / "reports" / "offline" / "train.verified.jsonl"
+            if default_train.is_file() and rag_db.stats()["by_source"].get(f"train:{default_train.name}", 0) == 0:
+                rag_db.ingest_train_verified(default_train)
+        tmp = stack.enter_context(TemporaryDirectory(prefix="antitest-hack-"))
+        board = stack.enter_context(Blackboard(out_dir / "trace.sqlite"))
         runner = Runner(Path(tmp), testlib=testlib_path)
         for task, candidates in problems:
             if all(name in found_inputs for name in candidates):
@@ -150,7 +163,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"\n=== Задача {task.id} (решений: {len(candidates)}, лимит {active_task.limits.time_ms} мс, токены: {used_tokens}) ===")
             task_deadline = time.monotonic() + args.per_task_seconds
             try:
-                session = prepare_task_session(active_task, candidates, runner, board, calibrate=args.calibrate)
+                session = prepare_task_session(active_task, candidates, runner, board, calibrate=args.calibrate, rag_db=rag_db)
             except Exception as exc:  # noqa: BLE001
                 if isinstance(exc, LLMUnavailable) or too_large(exc):
                     print(f"  [!] Ошибка подготовки задачи {task.id}: {exc}")
@@ -186,6 +199,12 @@ def main(argv: list[str] | None = None) -> int:
 
             for cand_name in candidates:
                 if cand_name in found_inputs or cand_name in shared_hits:
+                    continue
+                if session.task.validator is None and session.task.domain is None:
+                    res = {"candidate": cand_name, "status": "NO_RESULT", "strategy": "no_validator", "elapsed_ms": 0}
+                    res["task_id"] = task.id
+                    results.append(res)
+                    print(f"  [{cand_name}] -> NO_RESULT (no_validator, 0 мс)")
                     continue
                 try:
                     res = attack_candidate(
