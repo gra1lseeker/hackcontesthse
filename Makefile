@@ -29,3 +29,10 @@ check:
 	$(PYTHON) -m antitest doctor
 	$(PYTHON) -m unittest discover -s tests -v
 	$(PYTHON) -m unittest discover -s tools/cf-hacks -v
+
+.PHONY: smoke unit
+unit:
+	$(PYTHON) -m unittest discover -s tests -p 'test_portfolio.py' -v
+
+smoke:
+	$(PYTHON) -m antitest solve examples/single/statement.md examples/single/wrong.py --reference examples/single/reference.py --domain examples/single/domain.json --comparison tokens --offline --trusted-only --out "$(OUT)/smoke"

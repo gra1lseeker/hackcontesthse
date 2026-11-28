@@ -21,6 +21,16 @@ python -m antitest solve statement.md solution.cpp --out work/countertests
 
 `report.json` включает статистику агентов, историю ролей, счётчики подтверждённых и предварительных результатов. `--rounds`, `--tests`, `--seconds`, `--seed`, `--max-tokens` и `--qwen-timeout` позволяют настраивать бюджет. См. [подробную документацию](UNIFIED.md). Ни один API, кроме Qwen, в режиме solve не используется.
 
+### Offline smoke test (без API)
+
+```bash
+python -m antitest solve examples/single/statement.md examples/single/wrong.py \
+  --reference examples/single/reference.py --domain examples/single/domain.json \
+  --comparison tokens --offline --trusted-only --out work/smoke
+```
+
+Для запуска нужен рабочий sandbox, даже в offline-режиме. Этот пример проверяет ошибку максимума на отрицательных числах. Отдельная проверка корректного решения находится в tests/test_unified.py.
+
 ## Запуск исследовательского пайплайна
 
 Нужны Linux с разрешёнными пользовательскими пространствами имён, Python 3.11+, `make`, `g++`, `bubblewrap`, `util-linux` и `libseccomp2`. На macOS исполнение программ запускайте в Linux VM. Для встроенного корпуса достаточно стандартной библиотеки Python. На Debian/Ubuntu окружение и проверки запускаются следующими командами.

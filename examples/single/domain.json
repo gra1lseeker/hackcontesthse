@@ -1,0 +1,8 @@
+{
+  "kind": "int_vector",
+  "minimum": -4,
+  "maximum": 4,
+  "min_size": 1,
+  "max_size": 5,
+  "distinct": false
+}

@@ -176,9 +176,9 @@ class UnifiedSearch(ContestSearch):
             for row in reversed(found):
                 if row["input"] in self.inputs:
                     continue
-                self.inputs.add(row["input"])
                 if self.trusted_only and row["provisional"]:
                     continue
+                self.inputs.add(row["input"])
                 self.results.append(row)
                 save(f"countertest-{len(self.results):03}.in", row)
                 break
@@ -202,14 +202,19 @@ def solve(statement, target, *, references=(), validator=None, domain=None, offi
     refs = list(dict.fromkeys(r for r in references if r != target))
     generated = not refs
     errors = []
+    reference_requests = 0
     started = time.monotonic()
     with TemporaryDirectory(prefix="antitest-unified-") as tmp:
         runner = Runner(Path(tmp), testlib)
         runner.deadline = started + budget.seconds
         if generated and model:
             reference_deadline = min(runner.deadline, started + budget.seconds * 0.4)
+            runner.deadline = reference_deadline
             for style in ("direct mathematical definition", "independent exhaustive or alternative formulation"):
                 try:
+                    if reference_deadline - time.monotonic() < 1:
+                        break
+                    reference_requests += 1
                     ref = independent_reference(model, statement, official, reference_deadline, style)
                     if ref == target or ref in refs:
                         raise ValueError("duplicate reference")
@@ -226,9 +231,10 @@ def solve(statement, target, *, references=(), validator=None, domain=None, offi
                     refs.append(ref)
                 except (OSError, ValueError, KeyError, TypeError, BuildError, RuntimeError) as error:
                     errors.append(type(error).__name__ + ": " + str(error)[:200])
+        reference_elapsed_ms = round((time.monotonic() - started) * 1000)
         remaining = budget.seconds - (time.monotonic() - started)
         if remaining <= 0:
-            return {"countertests": [], "report": {"stop": "reference budget exhausted", "reference_errors": errors}}
+            return {"countertests": [], "report": {"stop": "reference budget exhausted", "reference_errors": errors, "reference_requests": reference_requests}}
         from dataclasses import replace
         task = Task("1", statement, "single", (target,), tuple(refs), official,
                     limits, domain, comparison, validator, checker,
@@ -244,7 +250,10 @@ def solve(statement, target, *, references=(), validator=None, domain=None, offi
                       agent_stats=search.portfolio.report(),
                       specialist_history=specialist.history if specialist else [],
                       trusted_count=sum(not r["provisional"] for r in search.results),
-                      provisional_count=sum(r["provisional"] for r in search.results))
+                      provisional_count=sum(r["provisional"] for r in search.results),
+                      reference_requests=reference_requests, reference_elapsed_ms=reference_elapsed_ms,
+                      total_qwen_requests=reference_requests + report["qwen_calls"],
+                      total_elapsed_ms=round((time.monotonic() - started) * 1000))
         return {"countertests": search.results, "report": report}
 
 
