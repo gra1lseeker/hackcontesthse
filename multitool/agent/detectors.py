@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+import itertools
 import re
 import sys
 from collections.abc import Iterator
@@ -199,3 +200,46 @@ def char_variants(task: Task) -> Iterator[tuple[str, str]]:
                         continue
                     changed = token[:position] + char + token[position + 1:]
                     yield "detector_char", sample[:match.start()] + changed + sample[match.end():]
+
+
+def short_strings(task: Task) -> Iterator[tuple[str, str]]:
+    """Перебирает короткие строки из символов примера: подходит для задач с |s| <= 8."""
+    for sample in task.samples[:2]:
+        for line in sample.splitlines():
+            line = line.strip()
+            if not line or len(line) > 8 or not re.fullmatch(r"[0-9_Xa-zA-Z]+", line):
+                continue
+            alphabet = sorted(set(line) | set("0123456789_X"))
+            for length in range(1, min(3, len(line)) + 1):
+                for combo in itertools.product(alphabet, repeat=length):
+                    yield "detector_short_string", "".join(combo) + "\n"
+
+
+def binary_strings(task: Task) -> Iterator[tuple[str, str]]:
+    """Пробует крайние бинарные строки той же длины: нули, единицы, чередование, реверс."""
+    for sample in task.samples[:2]:
+        for line in sample.splitlines():
+            line = line.strip()
+            if len(line) < 1 or len(line) > 400 or set(line) - {"0", "1"}:
+                continue
+            variants = ("0" * len(line), "1" * len(line),
+                        "01" * (len(line) // 2) + "0" * (len(line) % 2),
+                        "10" * (len(line) // 2) + "1" * (len(line) % 2),
+                        line[::-1])
+            for variant in dict.fromkeys(variants):
+                yield "detector_binary_string", sample.replace(line, variant, 1)
+
+
+def equal_values(task: Task) -> Iterator[tuple[str, str]]:
+    """Уравнивает все числа тела: крайние значения и медиана."""
+    shape = layout(task.samples)
+    if shape is None:
+        return
+    header, width, single_line = shape["header"], shape["width"], shape["single_line"]
+    values = numbers(task.samples[0])
+    if not values or len(values) <= header:
+        return
+    count = (len(values) - header) // width
+    for value in (1, 100000, max(values[header:])):
+        rows = [[value] * width for _ in range(count)]
+        yield f"detector_equal_{value}", render(count, values[1:header], rows, single_line)
