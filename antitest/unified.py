@@ -8,13 +8,14 @@ import json
 import random
 import re
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.request import Request
 from zipfile import ZipFile
 
 from .agents import Proposal, GeneratorAgent, ComplexityAgent
-from .portfolio import Portfolio, SpecialistModel
+from .portfolio import Portfolio
 from .contest import ContestBudget, ContestSearch
 from .hse import ContestTask, Pair, atomic_json, token
 from .models import IntegerDomain, Limits, Program, Seed, Task
@@ -92,7 +93,7 @@ def framework_proposals(seeds, seed):
                                    "framework_boundary", "numeric edge")
 
 
-def independent_reference(model, statement, official, deadline, style):
+def independent_reference(model, statement, official, deadline, style, max_tokens=4096):
     """No candidate source in context: independent, deliberately simple reference."""
     remaining = deadline - time.monotonic()
     if remaining < 1:
@@ -102,7 +103,7 @@ def independent_reference(model, statement, official, deadline, style):
         "samples": [{"input": s.input, "output": s.output} for s in official[:8]],
         "approach": style,
     }
-    payload = {"model": MODEL, "temperature": 0.3, "max_tokens": 4096, "messages": [
+    payload = {"model": MODEL, "temperature": 0.3, "max_tokens": max_tokens, "messages": [
         {"role": "system", "content": "Solve this competitive programming problem independently. "
          "Prefer a straightforward exact algorithm, including brute force on small cases. "
          "Return JSON only: {\"code\":\"standalone Python 3 program reading stdin and writing stdout\"}. "
@@ -210,27 +211,34 @@ def solve(statement, target, *, references=(), validator=None, domain=None, offi
         if generated and model:
             reference_deadline = min(runner.deadline, started + budget.seconds * 0.4)
             runner.deadline = reference_deadline
-            for style in ("direct mathematical definition", "independent exhaustive or alternative formulation"):
-                try:
-                    if reference_deadline - time.monotonic() < 1:
-                        break
-                    reference_requests += 1
-                    ref = independent_reference(model, statement, official, reference_deadline, style)
-                    if ref == target or ref in refs:
-                        raise ValueError("duplicate reference")
-                    runner.prepare(ref)
-                    # Exact comparison is not safe for special-output tasks unless explicitly requested.
-                    if comparison in ("tokens", "exact") and any(
-                        s.output is not None and (
-                            (r := runner.run(ref, limits, s.input)).status != "ok" or
-                            (r.stdout.split() != s.output.split() if comparison == "tokens"
-                             else r.stdout != s.output))
-                        for s in official
-                    ):
-                        raise ValueError("reference fails official samples")
-                    refs.append(ref)
-                except (OSError, ValueError, KeyError, TypeError, BuildError, RuntimeError) as error:
-                    errors.append(type(error).__name__ + ": " + str(error)[:200])
+            styles = ("use the most direct exact mathematical algorithm",
+                      "use independent exhaustive enumeration or a different invariant")
+            pool = ThreadPoolExecutor(max_workers=min(2, budget.qwen_parallel))
+            try:
+                futures = [pool.submit(independent_reference, model, statement, official, reference_deadline,
+                                       style, budget.max_tokens) for style in styles]
+                reference_requests = len(futures)
+                for future in as_completed(futures, timeout=max(0, reference_deadline - time.monotonic())):
+                    try:
+                        ref = future.result()
+                        if ref == target or ref in refs:
+                            raise ValueError("duplicate reference")
+                        runner.prepare(ref)
+                        if comparison in ("tokens", "exact") and any(
+                            s.output is not None and (
+                                (r := runner.run(ref, limits, s.input)).status != "ok" or
+                                (r.stdout.split() != s.output.split() if comparison == "tokens"
+                                 else r.stdout != s.output))
+                            for s in official
+                        ):
+                            raise ValueError("reference fails official samples")
+                        refs.append(ref)
+                    except (OSError, ValueError, KeyError, TypeError, BuildError, RuntimeError) as error:
+                        errors.append(type(error).__name__ + ": " + str(error)[:200])
+            except TimeoutError:
+                errors.append("reference budget exhausted")
+            finally:
+                pool.shutdown(wait=False, cancel_futures=True)
         reference_elapsed_ms = round((time.monotonic() - started) * 1000)
         remaining = budget.seconds - (time.monotonic() - started)
         if remaining <= 0:
@@ -241,14 +249,13 @@ def solve(statement, target, *, references=(), validator=None, domain=None, offi
                     metadata={"generated_references": generated, "local_time_assumed": time_assumed})
         # A model-derived oracle requires agreement of two distinct programs, not just one.
         effective = replace(budget, seconds=remaining, min_references=2 if generated else max(1, min(2, len(refs))))
-        specialist = SpecialistModel(model) if model else None
         search = UnifiedSearch(ContestTask(task, (Pair("1", target),)), runner, effective,
-                               specialist, set(), lambda name, row: None, trusted_only=trusted_only,
+                               model, set(), lambda name, row: None, trusted_only=trusted_only,
                                count=count, archived=archived)
         report = search.run()
         report.update(reference_errors=errors, reference_count=len(refs), generated_references=generated,
                       agent_stats=search.portfolio.report(),
-                      specialist_history=specialist.history if specialist else [],
+                      specialist_history=[item["role"] for item in report["rounds"]],
                       trusted_count=sum(not r["provisional"] for r in search.results),
                       provisional_count=sum(r["provisional"] for r in search.results),
                       reference_requests=reference_requests, reference_elapsed_ms=reference_elapsed_ms,
@@ -272,13 +279,14 @@ def configure(p):
     p.add_argument("--policy", type=Path, help="optional learned Qwen retrieval policy")
     p.add_argument("--seed-archive", type=Path)
     p.add_argument("--archive-task", help="explicit corresponding numeric task ID in archive")
-    p.add_argument("--tests", type=int, default=120)
+    p.add_argument("--tests", type=int, default=420)
     p.add_argument("--count", type=int, default=5)
-    p.add_argument("--seconds", type=float, default=120)
-    p.add_argument("--rounds", type=int, default=4)
+    p.add_argument("--seconds", type=float, default=360)
+    p.add_argument("--rounds", type=int, default=9)
+    p.add_argument("--qwen-parallel", type=int, choices=range(1, 5), default=3)
     p.add_argument("--seed", type=int, default=0)
-    p.add_argument("--max-tokens", type=int, default=4096)
-    p.add_argument("--qwen-timeout", type=float, default=40)
+    p.add_argument("--max-tokens", type=int, default=8192)
+    p.add_argument("--qwen-timeout", type=float, default=65)
     p.add_argument("--trusted-only", action="store_true", help="exclude model-derived or local-time witnesses")
     p.add_argument("--time-ms", type=int, help="official limit; otherwise local TLE is not claimed")
     p.add_argument("--memory-mb", type=int, default=256)
@@ -313,7 +321,8 @@ def run(a):
                    model=model, count=a.count, archived=archived,
                    trusted_only=a.trusted_only,
                    budget=ContestBudget(tests=a.tests, seconds=a.seconds, rounds=a.rounds,
-                                        seed=a.seed, max_tokens=a.max_tokens, qwen_timeout=a.qwen_timeout),
+                                        seed=a.seed, max_tokens=a.max_tokens, qwen_timeout=a.qwen_timeout,
+                                        qwen_parallel=a.qwen_parallel, generator_runs=28),
                    testlib=Path("tools/testlib.h").resolve() if Path("tools/testlib.h").is_file() else None)
     a.out.mkdir(parents=True, exist_ok=True)
     for i, row in enumerate(result["countertests"], 1):

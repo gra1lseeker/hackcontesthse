@@ -10,6 +10,7 @@ from .runner import MAX_INPUT_BYTES, BuildError, Runner
 
 
 TOOL_LIMITS = Limits(3000, 512)
+JUDGE_OUTPUT_LIMIT = 4 * 1024 * 1024
 
 
 @dataclass(frozen=True)
@@ -41,6 +42,8 @@ class OracleAgent:
                 return expected.split() == observed.split()
             case "exact":
                 return expected == observed
+            case "unknown":
+                return True if expected == observed else None
             case "checker":
                 checker = self.task.checker
                 assert checker is not None
@@ -86,7 +89,7 @@ class OracleAgent:
             if program == candidate:
                 continue
             try:
-                result = self.runner.run(program, self.task.limits, data)
+                result = self.runner.run(program, self.task.limits, data, output_limit=JUDGE_OUTPUT_LIMIT)
             except BuildError:
                 continue
             if result.status == "ok":
@@ -142,7 +145,7 @@ class OracleAgent:
             expected, reason, reference_ran = self.expected_output(data, candidate)
             if expected is None:
                 return Judgement("UNVERIFIED", True, detail=reason)
-            actual = self.runner.run(candidate, self.task.limits, data)
+            actual = self.runner.run(candidate, self.task.limits, data, output_limit=JUDGE_OUTPUT_LIMIT)
             if actual.status == "ok":
                 comparison = self.compare(data, expected, actual.stdout)
                 verdict = {True: "PASS", False: "WA", None: "UNVERIFIED"}[comparison]

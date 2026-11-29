@@ -7,6 +7,7 @@ import re
 import time
 from collections import Counter, deque
 from collections.abc import Callable, Iterable, Iterator
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from dataclasses import dataclass, replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -15,6 +16,7 @@ from .agents import CodeAnalyst, ComplexityAgent, Proposal, interleave, shrink
 from .hse import ContestTask, Pair, atomic_json, write_submission
 from .models import Program, Task
 from .oracle import TOOL_LIMITS, Judgement, OracleAgent
+from .portfolio import MANDATES
 from .qwen import Plan, Qwen, QwenError
 from .runner import MAX_INPUT_BYTES, BudgetExpired, BuildError, Runner
 
@@ -34,6 +36,7 @@ class ContestBudget:
     seed: int = 0
     profile: str = "balanced"
     min_references: int = 1
+    qwen_parallel: int = 1
 
 
 def excerpt(text: str, limit: int) -> str:
@@ -41,6 +44,17 @@ def excerpt(text: str, limit: int) -> str:
         return text
     half = limit // 2
     return text[:half] + "\n[... omitted ...]\n" + text[-half:]
+
+
+SPECIAL_OUTPUT = re.compile(
+    r"multiple (?:valid|correct|possible|optimal) (?:answers|solutions)|"
+    r"(?:print|output) any (?:valid |correct |optimal |one |such )?answer\b|"
+    r"(?:in any order|absolute or relative error|relative error|absolute error|case.insensitive)|"
+    r"(?:выведите|вывести)\s+люб(?:ой|ую|ое)|"
+    r"(?:абсолютн\w*|относительн\w*)\s+(?:или\s+относительн\w*\s+)?погрешност\w*|"
+    r"в\s+произвольном\s+порядке|без\s+уч[её]та\s+регистра",
+    re.I,
+)
 
 
 class ContestSearch:
@@ -58,6 +72,7 @@ class ContestSearch:
         self.oracle = OracleAgent(self.task, runner, budget.min_references)
         self.visited: set[str] = set()
         self.feedback: deque[dict] = deque(maxlen=12)
+        self.unverified: deque[Proposal] = deque(maxlen=12)
         self.counts: Counter = Counter()
         self.rounds_log = []
         self.first: dict[str, float] = {}
@@ -66,6 +81,7 @@ class ContestSearch:
         self.qwen_errors: list[str] = []
         self.qwen_calls = self.tokens = self.checked_inputs = 0
         self.started = time.monotonic()
+        self.special_output = bool(SPECIAL_OUTPUT.search(self.task.statement))
         self.validator_source = ("provided" if self.task.validator
                                  else "domain" if self.task.domain else "official_samples")
         self.comparison_source = "provided" if self.task.comparison != "unknown" else "unknown"
@@ -83,16 +99,25 @@ class ContestSearch:
                                           "detail": excerpt(str(error), 400)})
                     del self.remaining[pair.id]
             self.check(Proposal(seed.input, "official_sample", "sample") for seed in self.task.seeds)
-            if self.remaining and self.model and self.budget.rounds and self.checked_inputs < self.budget.tests:
-                self.qwen_round(0)
-            if self.remaining:
-                first_heuristic_batch = max(8, self.budget.tests // 3)
-                self.check(self.heuristics(), limit=first_heuristic_batch)
+            next_round = 0
+            if self.model and self.budget.rounds and self.remaining and self.checked_inputs < self.budget.tests:
+                if self.budget.qwen_parallel > 1:
+                    next_round = min(self.budget.qwen_parallel, self.budget.rounds)
+                    self.qwen_batch(range(next_round), initial=True)
+                else:
+                    self.qwen_round(0)
+                    next_round = 1
+            if self.remaining and (self.task.validator or self.task.domain or not self.model):
+                self.check(self.heuristics(), limit=max(8, self.budget.tests // 4),
+                           until=time.monotonic() + min(30, self.budget.seconds * 0.15) if self.model else None)
             if self.model:
-                for index in range(1, self.budget.rounds):
-                    if not self.remaining or self.checked_inputs >= self.budget.tests:
-                        break
-                    self.qwen_round(index)
+                while next_round < self.budget.rounds and self.remaining and self.checked_inputs < self.budget.tests:
+                    end = min(next_round + self.budget.qwen_parallel, self.budget.rounds)
+                    if self.budget.qwen_parallel > 1:
+                        self.qwen_batch(range(next_round, end))
+                    else:
+                        self.qwen_round(next_round)
+                    next_round = end
             if self.remaining:
                 self.check(self.heuristics(offset=1))
         except BudgetExpired:
@@ -111,15 +136,20 @@ class ContestSearch:
             "remaining": list(self.remaining), "elapsed_ms": round((time.monotonic() - self.started) * 1000),
         }
 
-    def check(self, proposals: Iterable[Proposal], limit: int | None = None) -> None:
+    def check(self, proposals: Iterable[Proposal], limit: int | None = None,
+              *, until: float | None = None) -> None:
         tested_here = 0
-        for proposal in proposals:
-            if not self.remaining or self.checked_inputs >= self.budget.tests:
-                return
+        stream = iter(proposals)
+        while self.remaining and self.checked_inputs < self.budget.tests:
             if limit is not None and tested_here >= limit:
                 return
             if time.monotonic() >= self.runner.deadline:
                 raise BudgetExpired
+            if until is not None and time.monotonic() >= until:
+                return
+            proposal = next(stream, None)
+            if proposal is None:
+                return
             input_key = hashlib.sha256(proposal.input.encode()).hexdigest()
             if input_key in self.visited:
                 continue
@@ -139,6 +169,9 @@ class ContestSearch:
             result = self.oracle.judge(data, pair.program)
             self.counts[f"{proposal.strategy}:{result.verdict}"] += 1
             if result.verdict not in FAILURES:
+                if (result.detail == "comparison or checker unavailable" and len(data) <= 65536
+                        and (not self.unverified or self.unverified[-1] != proposal)):
+                    self.unverified.append(proposal)
                 if result.verdict == "UNVERIFIED" or index <= 2:
                     self.report_feedback(proposal, result.verdict, pair.id, result.detail, result.elapsed_ms)
                 continue
@@ -169,7 +202,7 @@ class ContestSearch:
         official = any(seed.official and seed.input == proposal.input for seed in self.task.seeds)
         validation = self.validator_source if not official else "official_sample"
         comparison = self.comparison_source if result.verdict == "WA" else None
-        provisional = validation == "qwen" or comparison == "qwen"
+        provisional = validation == "qwen" or comparison == "qwen" or result.verdict == "TLE_LOCAL"
         return {
             "input": proposal.input, "verdict": result.verdict, "solution_id": pair.id,
             "problem_id": self.task.id, "fingerprint": self.problem.fingerprint,
@@ -232,13 +265,13 @@ class ContestSearch:
                                           "detail": "failed valid or malformed control inputs"})
             except (ValueError, BuildError, UnicodeError) as error:
                 self.qwen_errors.append(f"validator rejected: {type(error).__name__}")
-        if task.comparison == "unknown" and plan.token_comparison_safe:
+        if task.comparison == "unknown" and plan.token_comparison_safe and not self.special_output:
             if self.token_comparison_works():
                 self.comparison_source = "qwen"
                 task = replace(task, comparison="tokens")
             else:
                 self.qwen_errors.append("token comparison disagrees with official samples")
-        elif task.comparison == "unknown" and not plan.token_comparison_safe and plan.checker is not None:
+        elif task.comparison == "unknown" and plan.checker is not None:
             try:
                 chk = Program("python3", plan.checker)
                 if self.checker_works(chk):
@@ -251,7 +284,6 @@ class ContestSearch:
         if task is not self.task:
             self.task = task
             self.oracle = OracleAgent(task, self.runner, self.budget.min_references)
-            self.visited.clear()
 
     def validator_works(self, program: Program, plan: Plan) -> bool:
         official = [seed.input for seed in self.task.seeds if seed.official][:8]
@@ -301,24 +333,27 @@ class ContestSearch:
                 checker, TOOL_LIMITS, args=("/cases/input", "/cases/output", "/cases/answer"),
                 files={"input": seed.input, "output": "___INVALID_GARBAGE___\n", "answer": seed.output},
             )
-            if bad.status == "ok":
+            if bad.status != "error" or bad.returncode not in (1, 2):
                 return False
             checked += 1
         return checked > 0
 
-    def qwen_round(self, index: int) -> None:
-        remaining_seconds = self.runner.deadline - time.monotonic()
-        if remaining_seconds < 1:
-            raise BudgetExpired
+    def qwen_context(self, index: int, role: str) -> dict:
+        pairs = list(self.remaining.values())
+        offset = index % len(pairs)
+        pairs = pairs[offset:] + pairs[:offset]
         context = {
-            "round": index + 1, "statement": excerpt(self.task.statement, 28000),
+            "round": index + 1, "statement": excerpt(self.task.statement, 48000),
             "author_source": excerpt(self.task.references[0].code, 18000) if self.task.references else "",
             "group": self.task.metadata.get("group_key"),
+            "specialist": role, "specialist_mandate": MANDATES[role],
+            "focus_solution": pairs[0].id if role != "specification" else None,
+            "special_output_detected": self.special_output,
             "candidates": [{"solution": pair.id, "language": pair.program.language,
                             "static_hints": [h.reason for h in CodeAnalyst().analyze(pair.program)],
                             "complexity": ComplexityAgent().analyze(pair.program, self.task),
                             "code": excerpt(pair.program.code, 15000)}
-                           for pair in self.remaining.values()],
+                           for pair in pairs],
             "limits": {"time_ms": self.task.limits.time_ms, "memory_mb": self.task.limits.memory_mb},
             "samples": [{"input": excerpt(seed.input, 2000),
                          "output": excerpt(seed.output or "", 1000)} for seed in self.task.seeds[:5]],
@@ -326,26 +361,114 @@ class ContestSearch:
             "comparison": self.task.comparison,
             "feedback": list(self.feedback),
         }
+        return context
+
+    def qwen_round(self, index: int) -> None:
+        remaining_seconds = self.runner.deadline - time.monotonic()
+        if remaining_seconds < 1:
+            raise BudgetExpired
+        role = self.qwen_role(index)
+        context = self.qwen_context(index, role)
         self.qwen_calls += 1
         try:
             plan = self.model.plan(context, min(self.budget.qwen_timeout, remaining_seconds), self.budget.max_tokens)
         except QwenError as error:
             self.qwen_errors.append(str(error))
             return
-        self.tokens += plan.tokens
-        self.rounds_log.append({"round":index+1,"tokens":plan.tokens,"unresolved_before":list(self.remaining),
-                                "proposed_literals":len(plan.tests),"strategy":plan.strategy})
+        self.apply_qwen_plan(index, role, plan)
+
+    def qwen_role(self, index: int) -> str:
+        if index == 0 or (index % self.budget.qwen_parallel == 0
+                          and (not (self.task.validator or self.task.domain)
+                               or self.task.comparison == "unknown")):
+            return "specification"
+        return ("logic", "structure", "critic")[(index - 1) % 3]
+
+    def qwen_batch(self, indices: range, *, initial: bool = False) -> None:
+        # Keep local judging and task updates on the main thread. Model calls only read snapshots.
+        request_deadline = self.runner.deadline - min(12.0, self.budget.seconds * 0.1)
+        work = {}
+        pool = ThreadPoolExecutor(max_workers=len(indices))
+        try:
+            for index in indices:
+                role = self.qwen_role(index)
+                context = self.qwen_context(index, role)
+                remaining = request_deadline - time.monotonic()
+                if remaining < 1:
+                    break
+                self.qwen_calls += 1
+                future = pool.submit(self.model.plan, context, min(self.budget.qwen_timeout, remaining),
+                                     self.budget.max_tokens)
+                work[future] = index, role
+            if initial and (self.task.validator or self.task.domain):
+                self.check(self.heuristics(), limit=max(2, self.budget.tests // 12),
+                           until=time.monotonic() + min(15, self.budget.seconds * 0.1))
+            deferred = []
+            while work and self.remaining and self.checked_inputs < self.budget.tests:
+                done, _ = wait(work, timeout=max(0, request_deadline - time.monotonic()),
+                               return_when=FIRST_COMPLETED)
+                if not done:
+                    self.qwen_errors.append(f"{len(work)} Qwen requests exceeded the search window")
+                    break
+                for future in sorted(done, key=work.__getitem__):
+                    index, role = work.pop(future)
+                    try:
+                        plan = future.result()
+                    except QwenError as error:
+                        self.qwen_errors.append(f"round {index + 1} ({role}): {error}")
+                        continue
+                    self.tokens += plan.tokens
+                    self.record_qwen_plan(index, role, plan)
+                    deferred.append((index, role, plan))
+                if not any(role == "specification" for _, role in work.values()):
+                    self.apply_qwen_batch(deferred)
+                    deferred.clear()
+            self.apply_qwen_batch(deferred)
+        finally:
+            pool.shutdown(wait=False, cancel_futures=True)
+
+    def apply_qwen_batch(self, plans: list[tuple[int, str, Plan]]) -> None:
+        if not self.remaining:
+            return
+        for _, _, plan in sorted(plans, key=lambda entry: (entry[1] != "specification", entry[0])):
+            self.install_qwen_tools(plan)
+        for index, _, plan in plans:
+            self.check_qwen_proposals(index, plan)
+
+    def record_qwen_plan(self, index: int, role: str, plan: Plan) -> None:
+        self.rounds_log.append({"round": index + 1, "role": role, "tokens": plan.tokens,
+                                "unresolved_before": list(self.remaining),
+                                "proposed_literals": len(plan.tests), "strategy": plan.strategy})
+
+    def install_qwen_tools(self, plan: Plan) -> None:
         previous_task = self.task
         self.use_plan(plan)
         if self.task is not previous_task:
-            self.check(Proposal(seed.input, "official_sample", "sample") for seed in self.task.seeds)
+            replay = [Proposal(seed.input, "official_sample", "sample") for seed in self.task.seeds]
+            if self.task.comparison != previous_task.comparison:
+                replay.extend(self.unverified)
+                self.unverified.clear()
+            for proposal in replay:
+                self.visited.discard(hashlib.sha256(proposal.input.encode()).hexdigest())
+            self.check(replay)
+
+    def apply_qwen_plan(self, index: int, role: str, plan: Plan) -> None:
+        self.tokens += plan.tokens
+        self.record_qwen_plan(index, role, plan)
+        self.install_qwen_tools(plan)
+        self.check_qwen_proposals(index, plan)
+
+    def check_qwen_proposals(self, index: int, plan: Plan) -> None:
         label = f"qwen_round_{index + 1}"
         if plan.strategy:
             self.feedback.append({"strategy": label, "hypothesis": plan.strategy})
-        literals = (Proposal(data, label, "literal") for data in plan.tests)
+        if not self.task.validator and not self.task.domain:
+            return
+        front = (Proposal(data, label, "literal") for data in plan.tests[:4])
+        literals = (Proposal(data, label, "literal") for data in plan.tests[4:])
         generated = self.generate(plan.generator, index, label)
         quota = max(4, self.budget.tests // max(2, self.budget.rounds + 1))
-        self.check(interleave((literals, generated)), limit=quota)
+        self.check(itertools.chain(front, interleave((literals, generated))), limit=quota)
 
     def generate(self, code: str | None, index: int, label: str) -> Iterator[Proposal]:
         if code is None or not self.remaining:
