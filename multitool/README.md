@@ -48,6 +48,20 @@ python3 run_best.py --problems /path/to/tasks --submit
 Без модели: `--no-model --no-hand-validators` — только бесплатные стратегии.
 Результаты: `results.json` и входы в `cells/`; отправка — `submission.zip`.
 
+## Ключи
+
+В репозитории ключей нет и они не коммитятся: по регламенту жюри запускает систему
+со своим доступом, прикладывать API-ключ не требуется. Перед запуском:
+
+```bash
+export TEAM_API_KEY=...      # или положите токен в ~/Downloads/.secrets/participant.token
+export HACK_SERVER=https://hack-contest.hse-hack-club.ru
+```
+
+Шаблон переменных — `multitool/config.example.env`. Путь к клиенту отправки задаётся
+`--client` (по умолчанию `~/Downloads/client.py`). Перед упаковкой `submission.zip`
+каждый вход повторно проверяется `agent/inputcheck.py`; нарушающие условие отбрасываются.
+
 ## Регламент
 
 Система не читает судейские данные и не подбирает ответы: каждый вход проходит валидатор

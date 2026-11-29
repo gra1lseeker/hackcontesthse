@@ -179,7 +179,7 @@ def main() -> int:
     print(f"итого: {totals['planner'] + totals['waves']}/{totals['cells']} клеток "
           f"(планировщик {totals['planner']}, волны {totals['waves']})")
     if args.submit:
-        submit(out, args.client, args.key)
+        submit(out, args.client, args.key, root)
     return 0
 
 
@@ -188,10 +188,23 @@ def cell_order(path: Path) -> tuple[int, int]:
     return (int(parts[0]), int(parts[-1]))
 
 
-def submit(out: Path, client: str, key: str) -> None:
+def submit(out: Path, client: str, key: str, root: Path | None = None) -> None:
     files = sorted((out / "cells").glob("*.in"), key=cell_order)
+    kept = []
+    for path in files:
+        if root is not None:
+            try:
+                tid = int(path.stem.split("-")[0])
+                task = models.load(root / str(tid))
+                if inputcheck.check(path.read_text(encoding="utf-8"), task) is False:
+                    print(f"пропускаю {path.name}: вход нарушает условие")
+                    continue
+            except Exception:  # noqa: BLE001
+                pass
+        kept.append(path)
+    files = kept
     if not files:
-        print("нет входов для отправки")
+        print("нет валидных входов для отправки")
         return
     archive_path = out / "submission.zip"
     with zipfile.ZipFile(archive_path, "w", zipfile.ZIP_DEFLATED) as archive:
