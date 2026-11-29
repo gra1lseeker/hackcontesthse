@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -33,6 +34,51 @@ def pending_map(task: models.Task, unresolved: list[str]) -> dict:
     return result
 
 
+def _normalize(folder: Path, target: Path, tid: int) -> bool:
+    statement = folder / "statement.md"
+    if not statement.is_file():
+        return False
+    files = [item for item in folder.iterdir() if item.suffix in {".py", ".cpp"}]
+    correct = [item for item in files if "correct" in item.stem.lower()]
+    if not correct:
+        return False
+    target.mkdir(parents=True, exist_ok=True)
+    shutil.copy(statement, target / "statement.md")
+    shutil.copy(correct[0], target / f"{tid}-correct{correct[0].suffix}")
+    index = 0
+    for item in sorted(files):
+        if item == correct[0]:
+            continue
+        index += 1
+        shutil.copy(item, target / f"{tid}-{index}{item.suffix}")
+    return True
+
+
+def prepare_root(path: Path) -> Path:
+    if path.suffix.lower() == ".zip":
+        unpacked = Path(tempfile.mkdtemp(prefix="tasks-"))
+        with zipfile.ZipFile(path) as archive:
+            archive.extractall(unpacked)
+        path = unpacked
+        for candidate in [path, *[item for item in path.iterdir() if item.is_dir()]]:
+            if (candidate / "statement.md").is_file() or any(
+                    item.is_dir() and (item / "statement.md").is_file() for item in candidate.iterdir()):
+                path = candidate
+                break
+    if (path / "statement.md").is_file():
+        temp = Path(tempfile.mkdtemp(prefix="task-"))
+        return temp if _normalize(path, temp / "1", 1) else path
+    children = [item for item in path.iterdir() if item.is_dir() and (item / "statement.md").is_file()]
+    if not children:
+        return path
+    if all(item.name.isdigit() and any(item.glob(f"{item.name}-correct.*")) for item in children):
+        return path
+    temp = Path(tempfile.mkdtemp(prefix="tasks-"))
+    for index, folder in enumerate(sorted(children, key=lambda item: item.name), 1):
+        _normalize(folder, temp / str(index), index)
+    return temp
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--problems", default=str(Path.home() / "Downloads/problems"))
@@ -53,19 +99,20 @@ def main() -> int:
                         help="лимит на одну задачу")
     parser.add_argument("--submit", action="store_true",
                         help="собрать submission.zip и отправить через client.py")
-    parser.add_argument("--client", default=str(Path.home() / "Downloads/client.py"))
+    parser.add_argument("--client", default=os.environ.get("CLIENT_PY", str(Path.home() / "Downloads/client.py")),
+                        help="путь к client.py организаторов (или CLIENT_PY)")
     parser.add_argument("--key", default="", help="ключ идемпотентности для повторной отправки")
     args = parser.parse_args()
 
     client = Client.from_env()
     if not client.available():
         if not args.no_model:
-            print("нет ключа модели")
-            return 2
+            print("ключа модели нет — продолжаю без модели, только бесплатные стратегии")
+            args.no_model = True
         client = None
 
-    root = Path(args.problems)
-    if root.suffix.lower() == ".zip":
+    root = prepare_root(Path(args.problems))
+    if False:
         unpacked = Path(tempfile.mkdtemp(prefix="tasks-"))
         with zipfile.ZipFile(root) as archive:
             archive.extractall(unpacked)
@@ -188,7 +235,22 @@ def cell_order(path: Path) -> tuple[int, int]:
     return (int(parts[0]), int(parts[-1]))
 
 
+def find_client(value: str) -> Path | None:
+    for candidate in (value, os.environ.get("CLIENT_PY", "")):
+        if candidate and Path(candidate).expanduser().is_file():
+            return Path(candidate).expanduser()
+    for candidate in (Path.cwd() / "client.py", Path.home() / "Downloads/client.py", Path("/client.py")):
+        if candidate.is_file():
+            return candidate
+    return None
+
+
 def submit(out: Path, client: str, key: str, root: Path | None = None) -> None:
+    resolved = find_client(client)
+    if resolved is None:
+        print(f"client.py не найден ({client}); укажите --client или CLIENT_PY")
+        return
+    client = str(resolved)
     files = sorted((out / "cells").glob("*.in"), key=cell_order)
     kept = []
     for path in files:
