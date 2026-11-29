@@ -7,7 +7,7 @@ import time
 from collections import defaultdict
 from pathlib import Path
 
-from agent import models, planner
+from agent import inputcheck, models, planner
 
 
 def load_manifest(root: Path) -> dict[int, dict]:
@@ -54,6 +54,7 @@ def main() -> int:
     parser.add_argument("--seconds", type=float, default=360.0, help="секунд на задачу")
     parser.add_argument("--total-minutes", type=float, default=30.0, help="общий лимит прогона")
     parser.add_argument("--seed", type=int, default=1)
+    parser.add_argument("--no-validate", action="store_true", help="не проверять входы (старая метрика)")
     parser.add_argument("--out", default="bench_custom.jsonl")
     parser.add_argument("--report", default="", help="путь к markdown-отчёту")
     args = parser.parse_args()
@@ -89,11 +90,14 @@ def main() -> int:
                 print("общий лимит исчерпан", flush=True)
                 break
             task = models.load(root / str(tid))
+            validator = None if args.no_validate else (
+                lambda text, task=task: inputcheck.check(text, task) is True)
             cells += len(task.candidates)
             per_task = min(args.seconds, left_total)
             t0 = time.monotonic()
             try:
-                result = planner.search(task, budget=args.budget, seconds=per_task, seed=args.seed)
+                result = planner.search(task, budget=args.budget, seconds=per_task, seed=args.seed,
+                                        validator=validator)
                 row = {
                     "tid": tid,
                     "cells": len(task.candidates),

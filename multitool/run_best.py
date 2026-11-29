@@ -11,7 +11,7 @@ import time
 import zipfile
 from pathlib import Path
 
-from agent import adapters, checkers, constraints, llm, models, planner, rag, runner, validators_agent, waves
+from agent import adapters, checkers, constraints, inputcheck, llm, models, planner, rag, runner, validators_agent, waves
 
 
 def rag_db_hints(db, task) -> str:
