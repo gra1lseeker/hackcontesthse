@@ -13,6 +13,7 @@ from .models import Program, Task
 from .oracle import TOOL_LIMITS, Judgement, OracleAgent
 from .retry import LLMUnavailable, too_large
 from .runner import MAX_INPUT_BYTES, BuildError, Runner
+from .special_attacks import diagnose_code_vulnerabilities
 
 FAILURES = frozenset({"WA", "RE", "TLE_LOCAL"})
 CODE_BLOCK_RE = re.compile(r"```(?:python3?|py)?\s*\n(.*?)(?:```|$)", re.S | re.I)
@@ -133,6 +134,16 @@ def _calibrate_validator(prog: Program, task: Task, runner: Runner, board: Black
     return prog
 
 
+def _input_format_section(statement: str) -> str:
+    """Вырезает раздел «Формат ввода» (без легенды задачи), чтобы валидатор не путал логику задачи с форматом входа."""
+    m = re.search(r"(?:^|\n)(?:#+\s*)?(?:Формат\s+ввод|Входные\s+данные|Input(?:\s+format)?)", statement, re.I)
+    if not m:
+        return statement
+    tail = statement[m.start() :].strip()
+    end = re.search(r"\n(?:#+\s*)?(?:Формат\s+вывод|Выходные\s+данные|Output(?:\s+format)?|Примеры|Examples?)", tail, re.I)
+    return tail[: end.start()].strip() if end else tail[:2500]
+
+
 def build_validator(task: Task, runner: Runner, board: Blackboard, *, calibrate: bool = True) -> Program | None:
     """Генерирует, проверяет на примерах и калибрует Python-валидатор входных данных."""
     if task.validator is not None:
@@ -144,6 +155,8 @@ def build_validator(task: Task, runner: Runner, board: Blackboard, *, calibrate:
 
     samples_preview = "\n---\n".join(s.input.strip() for s in task.seeds[:3] if s.official)
     user_prompt = f"Условие задачи:\n{task.statement}\n\nОфициальные примеры ввода (обязаны проходить):\n{samples_preview}"
+    fmt_only = _input_format_section(task.statement)
+    fmt_prompt = f"Раздел «Формат ввода»:\n{fmt_only}\n\nОфициальные примеры ввода (обязаны проходить):\n{samples_preview}"
 
     feedback = ""
     for attempt in range(3):
@@ -151,13 +164,14 @@ def build_validator(task: Task, runner: Runner, board: Blackboard, *, calibrate:
             msg = user_prompt
         elif attempt == 2:
             msg = (
-                f"{user_prompt}\n\nПредыдущая версия упала со следующей ошибкой:\n{feedback}\n\n"
-                "ВАЖНО (упрощённый режим): НЕ проверяй решаемость, арифметические связи или логику задачи — "
-                "проверь ТОЛЬКО точное число токенов/строк, типы данных (int/str) и числовые диапазоны из раздела «Формат ввода»! "
-                "10–25 строк чистого Python без комментариев."
+                f"{fmt_prompt}\n\nПредыдущая версия упала со следующей ошибкой:\n{feedback}\n\n"
+                "ВАЖНО (режим чистого формата): проверь ТОЛЬКО точное число токенов, типы данных, нижние и верхние числовые границы "
+                "и базовую структуру (например BFS дерева без проверки ключей/цветов) из раздела «Формат ввода»! "
+                "НЕ проверяй логику или ответ задачи."
             )
         else:
-            msg = f"{user_prompt}\n\nПредыдущая версия упала со следующей ошибкой, исправь (НЕ решай саму задачу в валидаторе!):\n{feedback}"
+            base = fmt_prompt if "отверг официальный пример" in feedback else user_prompt
+            msg = f"{base}\n\nПредыдущая версия упала со следующей ошибкой, исправь (НЕ решай саму задачу в валидаторе!):\n{feedback}"
         reply = llm.chat(
             [{"role": "system", "content": prompts.VALIDATOR_SYSTEM}, {"role": "user", "content": msg}],
             role="validator",
@@ -187,12 +201,45 @@ def build_validator(task: Task, runner: Runner, board: Blackboard, *, calibrate:
 
 _MULTI_MARKERS_RE = re.compile(
     r"люб(?:ой|ую|ое|ого|ые|ом\s+порядке)|произвольн|одн(?:у|о|ого)\s+из\s+(?:возможных|подходящих|оптимальных)|"
-    r"несколько\s+(?:правильных|возможных|оптимальных)|точностью|погрешност|"
+    r"несколько\s+(?:правильных|возможных|оптимальных)|точностью|погрешност|раскраск|10\^\{?-?\d+\}?|"
     r"in\s+any\s+order|(?:print|output|find)\s+any\b|any\s+(?:valid|correct|possible|such|of\s+them)|"
     r"multiple\s+(?:valid|correct|possible|answers|solutions)|if\s+there\s+are\s+(?:multiple|several)|"
     r"absolute\s+or\s+relative\s+error|tolerable\s+error",
     re.I,
 )
+
+
+def _corrupt_answer_probe(answer: str) -> str | None:
+    """Строит правдоподобно неверный вывод (CodeHacker Phase I для чекера): меняет YES/NO или сдвигает первое число вверх."""
+    stripped = answer.strip()
+    if not stripped:
+        return None
+    low = stripped.lower()
+    if low.startswith("yes"):
+        return "NO\n"
+    if low.startswith("no"):
+        return "YES\n"
+    m = re.search(r"-?\d+(?:\.\d+)?", answer)
+    if m:
+        raw = m.group(0)
+        shifted = f"{float(raw) + 1000.0:.6f}" if "." in raw else str(int(raw) + 1000)
+        return answer[: m.start()] + shifted + answer[m.end() :]
+    return None
+
+
+def _corrupt_answer_lower_probe(answer: str) -> str | None:
+    """Вторая проба для чекера оптимизации: занижает первое число (ловит односторонние чекеры вида c <= o + eps)."""
+    m = re.search(r"-?\d+(?:\.\d+)?", answer)
+    if not m:
+        return None
+    raw = m.group(0)
+    if "." in raw:
+        val = float(raw)
+        lowered = f"{val * 0.5:.6f}" if abs(val) > 1e-3 else f"{val - 1.0:.6f}"
+    else:
+        val_i = int(raw)
+        lowered = str(val_i - 1000 if val_i != 0 else -1)
+    return answer[: m.start()] + lowered + answer[m.end() :]
 
 
 def detect_checker_if_needed(task: Task, runner: Runner, board: Blackboard) -> Task:
@@ -210,7 +257,7 @@ def detect_checker_if_needed(task: Task, runner: Runner, board: Blackboard) -> T
         return replace(task, comparison="tokens") if task.comparison == "unknown" else task
 
     reply = llm.chat(
-        [{"role": "system", "content": prompts.CHECKER_DETECT_SYSTEM}, {"role": "user", "content": _clip_statement(task.statement, 2800)}],
+        [{"role": "system", "content": prompts.CHECKER_DETECT_SYSTEM}, {"role": "user", "content": _clip_statement(task.statement, 4500)}],
         temperature=0.0,
         role="checker",
         max_tokens=200,
@@ -219,6 +266,9 @@ def detect_checker_if_needed(task: Task, runner: Runner, board: Blackboard) -> T
     multi = parsed.get("multiple_answers")
     if multi is None:
         multi = bool(re.search(r'"multiple_answers"\s*:\s*true', reply, re.I))
+    quote = str(parsed.get("quote") or "").strip()
+    if not multi and quote and _MULTI_MARKERS_RE.search(quote):
+        multi = True
     if not multi:
         board.post("checker_agent", "not_needed", task=task.id, llm_multi=False)
         return replace(task, comparison="tokens") if task.comparison == "unknown" else task
@@ -232,7 +282,7 @@ def detect_checker_if_needed(task: Task, runner: Runner, board: Blackboard) -> T
     for attempt in range(3):
         msg = user_prompt if not feedback else f"{user_prompt}\n\nИсправь ошибку:\n{feedback}"
         code = extract_python_code(
-            llm.chat([{"role": "system", "content": prompts.CHECKER_BUILD_SYSTEM}, {"role": "user", "content": msg}], role="checker", max_tokens=1600)
+            llm.chat([{"role": "system", "content": prompts.CHECKER_BUILD_SYSTEM}, {"role": "user", "content": msg}], role="checker", max_tokens=2200)
         )
         syn_err = _check_python_syntax(code)
         if syn_err:
@@ -251,13 +301,23 @@ def detect_checker_if_needed(task: Task, runner: Runner, board: Blackboard) -> T
                 feedback = f"Чекер отверг официальный вывод #{idx + 1}: {good.stderr[:250]}"
                 ok = False
                 break
-            bad = runner.run(
-                prog, TOOL_LIMITS, args=("/cases/input", "/cases/output", "/cases/answer"),
-                files={"input": seed.input, "output": "___INVALID_GARBAGE___\n", "answer": seed.output},
-            )
-            if bad.status == "ok":
-                feedback = "Чекер принял мусорный вывод '___INVALID_GARBAGE___'"
-                ok = False
+            for bad_label, bad_out in (
+                ("мусорный вывод", "___INVALID_GARBAGE___\n"),
+                ("пустой вывод", ""),
+                ("искажённый эталонный вывод (завышенный)", _corrupt_answer_probe(seed.output)),
+                ("искажённый эталонный вывод (заниженный)", _corrupt_answer_lower_probe(seed.output)),
+            ):
+                if bad_out is None:
+                    continue
+                bad = runner.run(
+                    prog, TOOL_LIMITS, args=("/cases/input", "/cases/output", "/cases/answer"),
+                    files={"input": seed.input, "output": bad_out, "answer": seed.output},
+                )
+                if bad.status == "ok":
+                    feedback = f"Чекер ошибочно ПРИНЯЛ {bad_label} ({bad_out[:80]!r}) на примере #{idx + 1}"
+                    ok = False
+                    break
+            if not ok:
                 break
         if ok:
             board.post("checker_agent", "ready", task=task.id, attempts=attempt + 1)
@@ -273,12 +333,21 @@ def choose_strategy_order(task: Task, candidate: Program, cards: list[rag.Knowle
     has_recursion = bool(re.search(r"\bdfs\b|sys\.setrecursionlimit", candidate.code))
     has_hash = bool(re.search(r"unordered_map|unordered_set|gp_hash_table", candidate.code))
     has_slow_io = bool(re.search(r"\bendl\b", candidate.code))
+    has_quadratic_ds = bool(
+        re.search(r"bisect\.insort|\.insert\s*\(\s*0\b|\bstd::(?:set|map)<", candidate.code)
+        or (re.search(r"\bpowl?\s*\(", candidate.code) and loops >= 3)
+    )
     large_n = bool(re.search(r"10\^[56789]|100000|1000000", task.statement))
+    medium_n = bool(re.search(r"10\^[34]|(?:[5-9]\d{2}|[1-9]\d{3})\b", task.statement))
     has_tle_card = any(c.category == "tle" for c in cards)
 
-    tle_needed = large_n and (loops >= 2 or has_hash or has_recursion or has_slow_io or has_tle_card)
+    tle_needed = (
+        has_quadratic_ds
+        or (large_n and (loops >= 2 or has_hash or has_recursion or has_slow_io or has_tle_card))
+        or (medium_n and (loops >= 3 or has_recursion or has_hash))
+    )
     if tle_needed:
-        order = ["edge", "tle_stab", "stress", "analyst"] if (loops >= 2 or has_hash or has_recursion) else ["edge", "stress", "tle_stab", "analyst"]
+        order = ["edge", "tle_stab", "stress", "analyst"] if (loops >= 2 or has_hash or has_recursion or has_quadratic_ds) else ["edge", "stress", "tle_stab", "analyst"]
     else:
         order = ["edge", "stress", "analyst"]
     reason = {
@@ -405,7 +474,7 @@ def prepare_task_session(
     edge_gen = None
     if task.validator is not None or task.domain is not None:
         samples = "\n---\n".join(s.input.strip() for s in task.seeds[:2] if s.official)
-        edge_prompt = f"Условие задачи:\n{_clip_statement(task.statement, 3200)}"
+        edge_prompt = f"Условие задачи:\n{_clip_statement(task.statement, 4200)}"
         if samples:
             edge_prompt += f"\n\nПримеры ВВОДА (печатай данные строго в этом формате, НЕ ответ!):\n{samples}"
         edge_gen = _generate_script(prompts.EDGE_GENERATOR_SYSTEM, edge_prompt, "edge_gen", runner)
@@ -450,7 +519,7 @@ def _ensure_stress_gen(session: TaskSession, oracle: OracleAgent | None = None) 
     if not session.stress_attempted:
         session.stress_attempted = True
         samples = "\n---\n".join(s.input.strip() for s in session.task.seeds[:2] if s.official)
-        base_prompt = f"Условие задачи:\n{_clip_statement(session.task.statement, 3200)}"
+        base_prompt = f"Условие задачи:\n{_clip_statement(session.task.statement, 4200)}"
         if samples:
             base_prompt += f"\n\nПримеры входа:\n{samples}"
         try:
@@ -598,6 +667,20 @@ def sweep_shared_waves(
     return hits, seen, shared_history
 
 
+def _reference_snippet(task: Task, limit: int = 2600) -> str:
+    if not task.references:
+        return ""
+    ref = task.references[0]
+    return f"### Эталонное решение ({ref.language})\n```\n{_clip_code(ref.code, limit)}\n```\n\n"
+
+
+def _special_diag_block(candidate: Program) -> str:
+    notes = diagnose_code_vulnerabilities(candidate.code, candidate.language)
+    if not notes:
+        return ""
+    return "### Спец-диагностика кода (CodeHacker)\n" + "\n".join(f"- {n}" for n in notes) + "\n\n"
+
+
 def _run_tle_stage(
     session: TaskSession,
     candidate: Program,
@@ -605,10 +688,14 @@ def _run_tle_stage(
     seen: set[str],
     hints_text: str,
 ) -> tuple[str | None, Judgement | None, str]:
+    ref_block = _reference_snippet(session.task, 2200)
+    diag_block = _special_diag_block(candidate)
     user_msg = (
-        f"### Условие задачи\n{_clip_statement(session.task.statement, 2400)}\n\n"
+        f"### Условие задачи\n{_clip_statement(session.task.statement, 4200)}\n\n"
         f"### Подсказки STAB и RAG\n{hints_text}\n\n"
-        f"### Код кандидата ({candidate.language})\n```\n{_clip_code(candidate.code, 3000)}\n```"
+        f"{diag_block}"
+        f"{ref_block}"
+        f"### Код кандидата ({candidate.language})\n```\n{_clip_code(candidate.code, 2800)}\n```"
     )
     try:
         reply = llm.chat(
@@ -788,12 +875,16 @@ def attack_candidate(
                         hints_text = rag.format_hints(next_cards)
                         session.board.post("rag", "rotate", candidate=cand_name, round=round_idx, rag_ids=active_rag_ids)
                 hist_block = "\n".join(history_lines[-4:]) if history_lines else "(пока попыток не было)"
+                ref_block = _reference_snippet(session.task, 2600)
+                diag_block = _special_diag_block(candidate)
                 user_msg = (
-                    f"### Условие задачи\n{_clip_statement(session.task.statement, 2400)}\n\n"
+                    f"### Условие задачи\n{_clip_statement(session.task.statement, 4200)}\n\n"
                     f"### Подсказки из базы знаний (RAG + STAB)\n{hints_text}\n\n"
-                    f"### Неправильное решение ({candidate.language})\n```\n{_clip_code(candidate.code, 3200)}\n```\n\n"
+                    f"{diag_block}"
+                    f"{ref_block}"
+                    f"### Неправильное решение ({candidate.language})\n```\n{_clip_code(candidate.code, 3000)}\n```\n\n"
                     f"### Наблюдения прошлых запусков (Mokav-фидбек)\n{hist_block}\n\n"
-                    f"Раунд {round_idx}/{max_rounds}. Предложи НОВУЮ точную гипотезу и напиши generator_code."
+                    f"Раунд {round_idx}/{max_rounds}. Сравни эталон и кандидата, найди НОВУЮ точную гипотезу и напиши generator_code."
                 )
                 try:
                     reply = llm.chat(
@@ -831,21 +922,59 @@ def attack_candidate(
 
                 hyp = str(parsed.get("hypothesis", ""))[:200]
                 gen_code = extract_python_code(parsed["generator_code"])
-                syn_err = _check_generator_syntax(gen_code)
-                if syn_err:
-                    history_lines.append(f"Раунд {round_idx} ({hyp}): синтаксическая ошибка ({syn_err}).")
-                    continue
 
-                gen_prog = Program("python3", gen_code)
-                try:
-                    session.runner.prepare(gen_prog)
-                except BuildError as err:
-                    history_lines.append(f"Раунд {round_idx} ({hyp}): ошибка подготовки ({err}).")
-                    continue
+                def _try_run_analyst_code(code_str: str) -> tuple[str | None, Judgement | None, dict | None, str]:
+                    err = _check_generator_syntax(code_str)
+                    if err:
+                        return None, None, None, f"синтаксическая ошибка ({err})"
+                    prog = Program("python3", code_str)
+                    try:
+                        session.runner.prepare(prog)
+                    except BuildError as berr:
+                        return None, None, None, f"ошибка подготовки ({berr})"
+                    h_in, h_j, h_stats = _run_generator_batch(
+                        prog, 10, session.runner, oracle, candidate, seen, session.board, f"wave3_round{round_idx}"
+                    )
+                    return h_in, h_j, h_stats, ""
 
-                hit, j, stats = _run_generator_batch(
-                    gen_prog, 10, session.runner, oracle, candidate, seen, session.board, f"wave3_round{round_idx}"
-                )
+                hit, j, stats, run_err = _try_run_analyst_code(gen_code)
+
+                # Мини-ReAct авторемонт внутри раунда: если скрипт сломан или дал 0 валидных входов
+                need_repair = bool(run_err) or (stats is not None and stats["valid"] == 0 and (stats["invalid"] > 0 or stats["generated"] == 0))
+                if not (hit and j) and need_repair and (deadline is None or time.monotonic() < deadline):
+                    repair_reason = run_err or (
+                        f"валидатор отклонил все входы ({stats['last_invalid_reason']}); пример: {stats['invalid_sample']}"
+                        if stats and stats["invalid"] > 0
+                        else "генератор не напечатал ни одного непустого входа (проверь sys.argv[1] и print)"
+                    )
+                    repair_msg = (
+                        f"Формат ввода задачи:\n{_input_format_section(session.task.statement)}\n\n"
+                        f"Твой generator_code для гипотезы «{hyp}» не сработал:\n{repair_reason}\n\n"
+                        f"Сломанный код:\n```python\n{gen_code[:2200]}\n```\n\n"
+                        "Исправь ТОЛЬКО ошибку синтаксиса/границ формата, сохранив ту же идею атаки. "
+                        "Поле hypothesis сделай коротким (1 предложение, до 120 символов!). "
+                        'Верни строго JSON: {"hypothesis": "...", "target_verdict": "WA | RE | TLE", "generator_code": "..."}'
+                    )
+                    try:
+                        rep_reply = llm.chat(
+                            [{"role": "system", "content": prompts.ANALYST_SYSTEM}, {"role": "user", "content": repair_msg}],
+                            temperature=0.2,
+                            role="analyst",
+                            max_tokens=2200,
+                        )
+                        rep_parsed = _parse_json_object(rep_reply)
+                        if rep_parsed and isinstance(rep_parsed.get("generator_code"), str):
+                            rep_code = extract_python_code(rep_parsed["generator_code"])
+                            r_hit, r_j, r_stats, r_err = _try_run_analyst_code(rep_code)
+                            session.board.post("analyst_repair", "attempt", candidate=cand_name, round=round_idx, ok=bool(r_hit) or bool(r_stats and r_stats["valid"] > 0))
+                            if r_hit and r_j:
+                                hit, j, stats, run_err = r_hit, r_j, r_stats, ""
+                            elif r_stats is not None and (stats is None or r_stats["valid"] > stats["valid"]):
+                                stats, run_err = r_stats, r_err
+                    except Exception as exc:  # noqa: BLE001
+                        if not (isinstance(exc, LLMUnavailable) or too_large(exc)):
+                            raise
+
                 if hit and j:
                     if session.rag_db is not None:
                         session.rag_db.record_outcome(  # type: ignore[attr-defined]
@@ -870,6 +999,9 @@ def attack_candidate(
                         "input": hit,
                         "elapsed_ms": round((time.monotonic() - started) * 1000),
                     }
+                if stats is None:
+                    history_lines.append(f"Раунд {round_idx} ({hyp}): {run_err}.")
+                    continue
                 detail = (
                     f"Раунд {round_idx} ({hyp}): сгенерировано {stats['generated']}, валидных {stats['valid']}, "
                     f"невалидных {stats['invalid']} ({stats['last_invalid_reason']}), max время {stats['max_cand_ms']:.0f} мс"

@@ -120,6 +120,51 @@ class LlmAgentsParsingTests(unittest.TestCase):
             self.assertEqual(hits["t1-2"]["status"], "WA")
             self.assertGreaterEqual(len(seen), 5)
 
+    def test_corrupt_answer_probe_and_special_attacks_and_shrinker(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from antitest.oracle import OracleAgent
+        from antitest.runner import Runner
+        from antitest.shrinker import shrink_witness
+        from antitest.special_attacks import birthday_hash_collision, diagnose_code_vulnerabilities, thue_morse_pair
+
+        self.assertEqual(llm_agents._corrupt_answer_probe("YES\n1\n1\n"), "NO\n")
+        self.assertEqual(llm_agents._corrupt_answer_probe("NO\n"), "YES\n")
+        self.assertIn("1000.500000", llm_agents._corrupt_answer_probe("0.5\n1 2\n") or "")
+
+        s1, s2 = thue_morse_pair(2048)
+        self.assertNotEqual(s1, s2)
+        h1 = h2 = 0
+        mask = (1 << 64) - 1
+        for c1, c2 in zip(s1, s2):
+            h1 = (h1 * 131 + ord(c1)) & mask
+            h2 = (h2 * 131 + ord(c2)) & mask
+        self.assertEqual(h1, h2)
+
+        pair = birthday_hash_collision(31, 100003, length=10, max_attempts=20000, seed=1)
+        self.assertIsNotNone(pair)
+
+        notes = diagnose_code_vulnerabilities(
+            "unordered_map<int,int> mp; sort(a.begin(), a.end(), [](int x, int y){ return x <= y; }); std::lower_bound(s.begin(), s.end(), 5); set<int> s;",
+            "cpp17",
+        )
+        joined = "\n".join(notes)
+        self.assertIn("ANTI-HASH", joined)
+        self.assertIn("SORT UB", joined)
+        self.assertIn("SET LINEAR LOWER_BOUND", joined)
+
+        # Проверяем реальное сжатие WA-контрпримера в песочнице Bubblewrap
+        ref = Program("python3", "n = int(input())\na = list(map(int, input().split()))\nprint(min(a))\n")
+        bad = Program("python3", "n = int(input())\na = list(map(int, input().split()))\nprint(max(0, min(a)))\n")
+        val = Program("python3", "import sys\nt = list(map(int, sys.stdin.read().split()))\nsys.exit(0 if t and t[0] == len(t) - 1 and t[0] >= 1 else 1)\n")
+        task = Task(id="sh", statement="min of array", source="test", references=(ref,), validator=val, comparison="tokens")
+        with TemporaryDirectory(prefix="antitest-shrink-") as tmp:
+            oracle = OracleAgent(task, Runner(Path(tmp)), min_references=1)
+            big_in = "8\n100 200 -50 300 400 500 600 700\n"
+            shrunk = shrink_witness(big_in, "WA", oracle, bad, max_steps=16, max_seconds=4.0)
+            self.assertLess(len(shrunk), len(big_in))
+            self.assertEqual(oracle.judge(shrunk, bad).verdict, "WA")
+
 
 if __name__ == "__main__":
     unittest.main()

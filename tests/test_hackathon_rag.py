@@ -154,7 +154,7 @@ class RagDbTests(unittest.TestCase):
 
                 db2_path = Path(tmp) / "rag2.sqlite"
                 with RagDB(db2_path, auto_sync=False) as db2:
-                    self.assertGreaterEqual(db2.ingest_cards_jsonl_gz(gz_out), corp_n)
+                    self.assertEqual(db2.ingest_cards_jsonl_gz(gz_out), exported)
 
 
 if __name__ == "__main__":

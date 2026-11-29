@@ -210,11 +210,18 @@ class Runner:
         if self.testlib is not None:
             shutil.copyfile(self.testlib, directory / "testlib.h")
         execution = self._execute(
-            ["/usr/bin/g++", "-std=gnu++17", "-O2", "-pipe", "/build/solution.cpp",
+            ["/usr/bin/g++", "-std=gnu++20", "-O2", "-pipe", "/build/solution.cpp",
              "-o", "/build/solution"],
             Limits(12000, 768), "", build_dir=directory,
         )
         if execution.status != "ok":
+            fallback = self._execute(
+                ["/usr/bin/g++", "-std=gnu++17", "-O2", "-pipe", "/build/solution.cpp",
+                 "-o", "/build/solution"],
+                Limits(12000, 768), "", build_dir=directory,
+            )
+            if fallback.status == "ok":
+                return directory / "solution"
             raise BuildError(execution.stderr.strip() or execution.status)
         return directory / "solution"
 
