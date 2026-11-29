@@ -17,6 +17,7 @@ from .oracle import OracleAgent
 from .rag_db import RagDB
 from .retry import LLMUnavailable, too_large
 from .runner import Runner
+from .shrinker import shrink_witness
 
 
 def _save_outputs(
@@ -189,15 +190,18 @@ def main(argv: list[str] | None = None) -> int:
                 res = shared_hits[cand_name]
                 res["task_id"] = task.id
                 if res["status"] in FAILURES and "input" in res:
+                    shrunk = shrink_witness(res["input"], res["status"], oracle, candidates[cand_name], max_steps=10, max_seconds=2.5)
+                    res["input"] = shrunk
                     if control_prog is not None:
-                        res["control_verdict"] = oracle.judge(res["input"], control_prog).verdict
-                    found_inputs[cand_name] = res["input"]
-                    (witnesses_dir / f"{cand_name}.in").write_text(res["input"], encoding="utf-8")
+                        res["control_verdict"] = oracle.judge(shrunk, control_prog).verdict
+                    found_inputs[cand_name] = shrunk
+                    (witnesses_dir / f"{cand_name}.in").write_text(shrunk, encoding="utf-8")
                 results.append(res)
                 ctrl_note = f", control={res['control_verdict']}" if "control_verdict" in res else ""
                 print(f"  [{cand_name}] -> {res['status']} ({res.get('strategy')}, {res.get('elapsed_ms')} мс{ctrl_note})")
 
-            for cand_name in candidates:
+            remaining_list = [n for n in candidates if n not in found_inputs and n not in shared_hits]
+            for pos, cand_name in enumerate(remaining_list):
                 if cand_name in found_inputs or cand_name in shared_hits:
                     continue
                 if session.task.validator is None and session.task.domain is None:
@@ -206,13 +210,17 @@ def main(argv: list[str] | None = None) -> int:
                     results.append(res)
                     print(f"  [{cand_name}] -> NO_RESULT (no_validator, 0 мс)")
                     continue
+                remaining_cands = sum(1 for n in remaining_list[pos:] if n not in found_inputs and n not in shared_hits)
+                now = time.monotonic()
+                rem_sec = max(0.0, task_deadline - now)
+                cand_deadline = min(task_deadline, now + max(35.0, rem_sec / max(1, remaining_cands)))
                 try:
                     res = attack_candidate(
                         session,
                         cand_name,
                         stress_count=args.stress_count,
                         max_rounds=args.max_rounds,
-                        deadline=task_deadline,
+                        deadline=cand_deadline,
                         skip_shared_waves=True,
                         initial_seen=shared_seen,
                         initial_history=shared_history,
@@ -231,25 +239,31 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"  [{cand_name}] -> {res['status']} ({res.get('strategy')}, {res.get('elapsed_ms')} мс{ctrl_note})")
 
                 if res["status"] in FAILURES and "input" in res:
-                    witness = res["input"]
+                    raw_witness = res["input"]
+                    witness = shrink_witness(raw_witness, res["status"], oracle, candidates[cand_name], max_steps=10, max_seconds=2.5)
+                    res["input"] = witness
+                    if control_prog is not None:
+                        res["control_verdict"] = oracle.judge(witness, control_prog).verdict
                     found_inputs[cand_name] = witness
                     (witnesses_dir / f"{cand_name}.in").write_text(witness, encoding="utf-8")
 
                     for other_name, other_prog in candidates.items():
-                        if other_name in found_inputs:
+                        if other_name in found_inputs or other_name in shared_hits:
                             continue
-                        j = oracle.judge(witness, other_prog)
-                        if j.verdict in FAILURES and oracle.judge(witness, other_prog).verdict == j.verdict:
-                            found_inputs[other_name] = witness
-                            (witnesses_dir / f"{other_name}.in").write_text(witness, encoding="utf-8")
-                            results.append({
-                                "task_id": task.id,
-                                "candidate": other_name,
-                                "status": j.verdict,
-                                "strategy": f"cross_from_{cand_name}",
-                                "elapsed_ms": 0,
-                            })
-                            print(f"  [{other_name}] -> {j.verdict} (кросс-взлом от {cand_name}!)")
+                        for candidate_witness in (witness, raw_witness):
+                            j = oracle.judge(candidate_witness, other_prog)
+                            if j.verdict in FAILURES and oracle.judge(candidate_witness, other_prog).verdict == j.verdict:
+                                found_inputs[other_name] = candidate_witness
+                                (witnesses_dir / f"{other_name}.in").write_text(candidate_witness, encoding="utf-8")
+                                results.append({
+                                    "task_id": task.id,
+                                    "candidate": other_name,
+                                    "status": j.verdict,
+                                    "strategy": f"cross_from_{cand_name}",
+                                    "elapsed_ms": 0,
+                                })
+                                print(f"  [{other_name}] -> {j.verdict} (кросс-взлом от {cand_name}!)")
+                                break
 
             zip_path = _save_outputs(out_dir, found_inputs, results, total_targets)
 
