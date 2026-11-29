@@ -10,7 +10,6 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from .contest import ContestBudget, ContestSearch
-from .datasets import rows as read_rows
 from .hse import ContestTask, Pair, atomic_json, token
 from .learning import PROFILES, corpus, public_task
 from .qwen import MODEL, Qwen
@@ -103,13 +102,9 @@ def run(args):
                            generator_runs=args.generator_runs, qwen_timeout=args.timeout)
     if args.mode == 'qwen' and budget.rounds == 0:
         raise ValueError('Qwen evaluation needs at least one round')
-    if args.teacher and not key:
-        raise ValueError('teacher ablation requires --mode qwen')
     augmented, logs = train(groups['train'], budget, args.examples_per_candidate, args.testlib,
-                            list(read_rows(args.teacher)) if args.teacher else None,
                             Qwen(key) if key else None, args.train_calls)
     bank = compact(augmented)
-    base = compact([r for r in augmented if not r['source'].startswith('gemini:')])
     save_text(out / 'train.verified.jsonl', (json.dumps(r, ensure_ascii=False) + '\n' for r in bank))
     atomic_json(out / 'train-report.json', logs)
 
@@ -120,7 +115,7 @@ def run(args):
                        rounds=budget.rounds if online else 0), model, args.testlib)
     dev = {}
     for name in profiles:
-        dev[name] = experiment('dev', name, base, bool(key))
+        dev[name] = experiment('dev', name, bank, bool(key))
         atomic_json(out / f'dev-{name}.json', dev[name])
 
     def rank(name):
@@ -140,27 +135,11 @@ def run(args):
         return {'schema': 1, 'model': MODEL, 'profile': champion, 'examples': examples, 'selection_mode': args.mode,
                 'schedule': 'balanced' if key else champion, 'dataset_sha256': dataset_sha, 'seed': args.seed}
     # Freeze the winner before touching test.
-    promote_teacher = False
-    if args.teacher:
-        comparison = experiment('dev', champion, bank, True)
-        atomic_json(out / 'dev-teacher.json', comparison)
-        dev['teacher'] = comparison
-        before, after = dev[champion]['metrics'], comparison['metrics']
-        promote_teacher = (any(r['source'].startswith('gemini:') for r in bank)
-                           and after['qwen_calls'] > 0 and after['qwen_errors'] == 0 and after['false_positives'] <= before['false_positives']
-                           and after['judgeable_controls'] >= before['judgeable_controls']
-                           and after['control_local_tle'] <= before['control_local_tle']
-                           and after['macro_family_solve'] >= before['macro_family_solve']
-                           and after['wa_re'] > before['wa_re'])
-        atomic_json(out / 'policy-qwen-only.json', policy(base))
-        atomic_json(out / 'policy-with-gemini.json', policy(bank))
-    atomic_json(out / 'policy.json', policy(bank if promote_teacher else base))
+    atomic_json(out / 'policy.json', policy(bank))
     held = {'local': experiment('test', 'balanced', [], False)}
     if key:
         held['qwen_plain'] = experiment('test', 'balanced', [], True)
-        held['qwen_tuned'] = experiment('test', champion, base, True)
-        if args.teacher:
-            held['qwen_tuned_teacher'] = experiment('test', champion, bank, True)
+        held['qwen_tuned'] = experiment('test', champion, bank, True)
     else:
         held['local_selected'] = held['local'] if champion == 'balanced' else experiment(
             'test', champion, [], False)
@@ -169,16 +148,13 @@ def run(args):
     comparisons = {}
     if key:
         comparisons['tuned_vs_plain'] = paired(held['qwen_plain'], held['qwen_tuned'])
-        if args.teacher:
-            comparisons['gemini_added'] = paired(held['qwen_tuned'], held['qwen_tuned_teacher'])
     else:
         comparisons['schedule'] = paired(held['local'], held['local_selected'])
     summary = {'mode': args.mode, 'seed': args.seed, 'budget_per_pair': asdict(budget), 'winning_profile': champion,
-               'dataset_sha256': policy(base)['dataset_sha256'], 'train_rows': len(bank), 'local_rows': sum(r['source'] == 'local' for r in bank),
-               'qwen_rows': sum(r['source'].startswith('qwen:') for r in bank), 'teacher_promoted_on_dev': promote_teacher,
+               'dataset_sha256': policy(bank)['dataset_sha256'], 'train_rows': len(bank), 'local_rows': sum(r['source'] == 'local' for r in bank),
+               'qwen_rows': sum(r['source'].startswith('qwen:') for r in bank),
                'training_qwen_calls': sum(log['counts'].get('qwen_calls', 0) for log in logs),
                'training_qwen_tokens': sum(log['counts'].get('qwen_tokens', 0) for log in logs),
-               'teacher_rows_after_dedup': sum(r['source'].startswith('gemini:') for r in bank),
                'split_tasks': {s: [t.id for t in ts] for s, ts in groups.items()},
                'dev': {s: r['metrics'] for s, r in dev.items()}, 'test': {s: r['metrics'] for s, r in held.items()},
                'paired': comparisons}
@@ -196,7 +172,6 @@ def configure(commands, positive, nonnegative, seconds):
     p.add_argument('dataset', type=Path)
     p.add_argument('--out', type=Path, required=True)
     p.add_argument('--mode', choices=['offline', 'qwen'], default='offline')
-    p.add_argument('--teacher', type=Path, help='verified output of gemini-teacher')
     p.add_argument('--profiles', default=','.join(PROFILES))
     p.add_argument('--tests', type=positive, default=20)
     p.add_argument('--seconds', type=seconds, default=30)
@@ -211,15 +186,3 @@ def configure(commands, positive, nonnegative, seconds):
     p.add_argument('--seed', type=int, default=23)
     p.add_argument('--testlib', type=Path)
     p.set_defaults(function=run)
-    from .gemini_teacher import MODEL as GEMINI, teach
-    p = commands.add_parser(
-        'gemini-teacher',
-        help='build a separate, execution-verified teacher corpus for Qwen')
-    p.add_argument('dataset', type=Path)
-    p.add_argument('--out', type=Path, required=True)
-    p.add_argument('--model', default=GEMINI)
-    p.add_argument('--max-calls', type=positive, default=32)
-    p.add_argument('--timeout', type=seconds, default=45)
-    p.add_argument('--seconds', type=seconds, default=15)
-    p.add_argument('--testlib', type=Path)
-    p.set_defaults(function=teach)

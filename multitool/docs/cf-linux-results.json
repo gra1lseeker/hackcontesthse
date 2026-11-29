@@ -1,0 +1,314 @@
+{
+  "rows": [
+    {
+      "tid": 1,
+      "cells": 5,
+      "planner": {
+        "1-2": "sample",
+        "1-1": "template",
+        "1-5": "template",
+        "1-3": "replace_numbers",
+        "1-4": "replace_numbers"
+      },
+      "waves": {},
+      "unresolved": [],
+      "seconds": 0.3,
+      "log": {
+        "detectors": {
+          "generated": 0,
+          "valid": 0,
+          "found": 0
+        },
+        "edge": {
+          "skipped": true
+        },
+        "stress": {
+          "skipped": true
+        }
+      }
+    },
+    {
+      "tid": 2,
+      "cells": 2,
+      "planner": {
+        "2-3": "sample",
+        "2-5": "sample"
+      },
+      "waves": {},
+      "unresolved": [
+        "2-1",
+        "2-2",
+        "2-4"
+      ],
+      "seconds": 120.7,
+      "log": {
+        "detectors": {
+          "generated": 89,
+          "valid": 0,
+          "found": 0
+        },
+        "edge": {
+          "skipped": true
+        },
+        "stress": {
+          "skipped": true
+        }
+      }
+    },
+    {
+      "tid": 3,
+      "cells": 5,
+      "planner": {
+        "3-1": "adapter_gen",
+        "3-2": "adapter_gen"
+      },
+      "waves": {
+        "3-5": "detector_repeat",
+        "3-3": "detector_100000",
+        "3-4": "detector_100000"
+      },
+      "unresolved": [],
+      "seconds": 15.5,
+      "log": {
+        "detectors": {
+          "generated": 62,
+          "valid": 0,
+          "found": 2
+        },
+        "edge": {
+          "skipped": true
+        },
+        "stress": {
+          "skipped": true
+        }
+      }
+    },
+    {
+      "tid": 4,
+      "cells": 4,
+      "planner": {
+        "4-1": "adapter_gen",
+        "4-2": "adapter_gen",
+        "4-3": "adapter_gen",
+        "4-4": "adapter_gen"
+      },
+      "waves": {},
+      "unresolved": [
+        "4-5"
+      ],
+      "seconds": 74.4,
+      "log": {
+        "detectors": {
+          "generated": 29,
+          "valid": 0,
+          "found": 0
+        },
+        "edge": {
+          "error": "AttributeError: 'NoneType' object has no attribute 'chat'"
+        },
+        "stress": {
+          "error": "AttributeError: 'NoneType' object has no attribute 'chat'"
+        },
+        "tle_4-5": {
+          "error": "AttributeError: 'NoneType' object has no attribute 'chat'"
+        },
+        "analyst_0_4-5": {
+          "error": "AttributeError: 'NoneType' object has no attribute 'chat'"
+        },
+        "analyst_1_4-5": {
+          "error": "AttributeError: 'NoneType' object has no attribute 'chat'"
+        }
+      }
+    },
+    {
+      "tid": 5,
+      "cells": 4,
+      "planner": {
+        "5-4": "sample",
+        "5-1": "template",
+        "5-3": "template",
+        "5-5": "replace_numbers"
+      },
+      "waves": {},
+      "unresolved": [
+        "5-2"
+      ],
+      "seconds": 123.2,
+      "log": {
+        "detectors": {
+          "generated": 146,
+          "valid": 0,
+          "found": 0
+        },
+        "edge": {
+          "skipped": true
+        },
+        "stress": {
+          "skipped": true
+        }
+      }
+    },
+    {
+      "tid": 6,
+      "cells": 4,
+      "planner": {
+        "6-1": "template",
+        "6-2": "template",
+        "6-3": "template",
+        "6-4": "template"
+      },
+      "waves": {},
+      "unresolved": [
+        "6-5"
+      ],
+      "seconds": 105.7,
+      "log": {
+        "detectors": {
+          "generated": 210,
+          "valid": 0,
+          "found": 0
+        },
+        "edge": {
+          "skipped": true
+        },
+        "stress": {
+          "skipped": true
+        }
+      }
+    },
+    {
+      "tid": 7,
+      "cells": 4,
+      "planner": {
+        "7-1": "adapter_gen",
+        "7-3": "adapter_gen",
+        "7-5": "adapter_gen",
+        "7-2": "adapter_gen"
+      },
+      "waves": {},
+      "unresolved": [
+        "7-4"
+      ],
+      "seconds": 80.7,
+      "log": {
+        "detectors": {
+          "generated": 94,
+          "valid": 0,
+          "found": 0
+        },
+        "edge": {
+          "error": "AttributeError: 'NoneType' object has no attribute 'chat'"
+        },
+        "stress": {
+          "error": "AttributeError: 'NoneType' object has no attribute 'chat'"
+        },
+        "tle_7-4": {
+          "error": "AttributeError: 'NoneType' object has no attribute 'chat'"
+        },
+        "analyst_0_7-4": {
+          "error": "AttributeError: 'NoneType' object has no attribute 'chat'"
+        },
+        "analyst_1_7-4": {
+          "error": "AttributeError: 'NoneType' object has no attribute 'chat'"
+        }
+      }
+    },
+    {
+      "tid": 8,
+      "cells": 4,
+      "planner": {
+        "8-4": "sample",
+        "8-5": "sample",
+        "8-1": "template",
+        "8-2": "template"
+      },
+      "waves": {},
+      "unresolved": [
+        "8-3"
+      ],
+      "seconds": 119.3,
+      "log": {
+        "detectors": {
+          "generated": 72,
+          "valid": 0,
+          "found": 0
+        },
+        "edge": {
+          "error": "AttributeError: 'NoneType' object has no attribute 'chat'"
+        },
+        "stress": {
+          "error": "AttributeError: 'NoneType' object has no attribute 'chat'"
+        },
+        "tle_8-3": {
+          "error": "AttributeError: 'NoneType' object has no attribute 'chat'"
+        },
+        "analyst_0_8-3": {
+          "error": "AttributeError: 'NoneType' object has no attribute 'chat'"
+        },
+        "analyst_1_8-3": {
+          "error": "AttributeError: 'NoneType' object has no attribute 'chat'"
+        }
+      }
+    },
+    {
+      "tid": 9,
+      "cells": 3,
+      "planner": {
+        "9-4": "sample",
+        "9-3": "template",
+        "9-5": "template"
+      },
+      "waves": {},
+      "unresolved": [
+        "9-1",
+        "9-2"
+      ],
+      "seconds": 120.2,
+      "log": {
+        "detectors": {
+          "generated": 104,
+          "valid": 0,
+          "found": 0
+        },
+        "edge": {
+          "skipped": true
+        },
+        "stress": {
+          "skipped": true
+        }
+      }
+    },
+    {
+      "tid": 10,
+      "cells": 5,
+      "planner": {
+        "10-1": "sample",
+        "10-2": "template",
+        "10-4": "template",
+        "10-5": "template",
+        "10-3": "template"
+      },
+      "waves": {},
+      "unresolved": [],
+      "seconds": 2.9,
+      "log": {
+        "detectors": {
+          "generated": 0,
+          "valid": 0,
+          "found": 0
+        },
+        "edge": {
+          "skipped": true
+        },
+        "stress": {
+          "skipped": true
+        }
+      }
+    }
+  ],
+  "totals": {
+    "cells": 50,
+    "planner": 37,
+    "waves": 3
+  }
+}

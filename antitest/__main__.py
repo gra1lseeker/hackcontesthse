@@ -352,6 +352,24 @@ def main() -> int:
             emit(db.stats())
 
     rag_stats.set_defaults(function=_run_rag_stats)
+
+    rag_train = command.add_parser("rag-train", help="train SQLite FTS5 RAG on custom-dataset precedent cards and verified hits")
+    rag_train.add_argument("--db", type=Path, default=Path("work/rag.sqlite"))
+    rag_train.add_argument("--dataset", type=Path, default=Path("custom-dataset"))
+    rag_train.add_argument("--bench", type=Path, default=Path("bench_final.jsonl"))
+    rag_train.add_argument("--cards-out", type=Path, default=Path("antitest/knowledge/precedents/custom_cf_cards.jsonl"))
+
+    def _run_rag_train(a):
+        from . import rag_train
+        from .rag_db import RagDB
+
+        cards = rag_train.build_cards(a.dataset, a.cards_out)
+        report = rag_train.train(a.db, a.dataset, a.bench)
+        with RagDB(a.db) as db:
+            stats = db.stats()
+        emit({"cards_written": cards, **report, "stats": stats})
+
+    rag_train.set_defaults(function=_run_rag_train)
     args = root.parse_args()
     try:
         args.function(args)
