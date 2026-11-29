@@ -97,8 +97,8 @@ def diagnose_code_vulnerabilities(code: str, language: str = "") -> list[str]:
 
     if re.search(r"\bbisect\.insort\b|\.insert\s*\(\s*0\s*,", code):
         notes.append(
-            "[PYTHON O(N^2) LIST INSERT] Обнаружен bisect.insort / list.insert(0, ...) в цикле — это O(N^2) сдвигов списка! "
-            "Для гарантированного TLE подай МАКСИМАЛЬНОЕ N из условия (например N=10^5) с убывающими ключами вставки."
+            "[PYTHON O(N^2) LIST INSERT] Обнаружен bisect.insort / list.insert(0, ...) в цикле — это O(N^2) сдвигов списка ТОЛЬКО при вставке в НАЧАЛО! "
+            "Для гарантированного TLE подай МАКСИМАЛЬНОЕ N из условия с СТРОГО УБЫВАЮЩИМИ ключами (но сохраняя a < b для интервалов, например lo = 2*(N-i), hi = lo + 1 — возрастающие ключи вставляются в конец за O(1)!)."
         )
 
     if re.search(r"\bsetprecision\s*\(\s*\d+\s*\)", code) and "fixed" not in code:

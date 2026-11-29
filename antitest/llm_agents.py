@@ -266,6 +266,9 @@ def detect_checker_if_needed(task: Task, runner: Runner, board: Blackboard) -> T
     multi = parsed.get("multiple_answers")
     if multi is None:
         multi = bool(re.search(r'"multiple_answers"\s*:\s*true', reply, re.I))
+    quote = str(parsed.get("quote") or "").strip()
+    if not multi and quote and _MULTI_MARKERS_RE.search(quote):
+        multi = True
     if not multi:
         board.post("checker_agent", "not_needed", task=task.id, llm_multi=False)
         return replace(task, comparison="tokens") if task.comparison == "unknown" else task
@@ -945,9 +948,11 @@ def attack_candidate(
                         else "генератор не напечатал ни одного непустого входа (проверь sys.argv[1] и print)"
                     )
                     repair_msg = (
+                        f"Формат ввода задачи:\n{_input_format_section(session.task.statement)}\n\n"
                         f"Твой generator_code для гипотезы «{hyp}» не сработал:\n{repair_reason}\n\n"
                         f"Сломанный код:\n```python\n{gen_code[:2200]}\n```\n\n"
-                        "Исправь ТОЛЬКО ошибку синтаксиса/формата, сохранив ту же идею атаки. "
+                        "Исправь ТОЛЬКО ошибку синтаксиса/границ формата, сохранив ту же идею атаки. "
+                        "Поле hypothesis сделай коротким (1 предложение, до 120 символов!). "
                         'Верни строго JSON: {"hypothesis": "...", "target_verdict": "WA | RE | TLE", "generator_code": "..."}'
                     )
                     try:
