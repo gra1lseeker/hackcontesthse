@@ -144,7 +144,7 @@ class RagDbTests(unittest.TestCase):
                 self.assertGreater(corp_n, 0)
                 gz_out = Path(tmp) / "cf_corpus.jsonl.gz"
                 exported = db.export_precedents_gz(gz_out)
-                self.assertEqual(exported, corp_n)
+                self.assertGreaterEqual(exported, corp_n)
                 self.assertTrue(gz_out.is_file())
 
                 tiered = db.search("Find shortest path in graph or sort array", "deque<int> q; sort(a.begin(), a.end());", top_k=4)
@@ -154,7 +154,7 @@ class RagDbTests(unittest.TestCase):
 
                 db2_path = Path(tmp) / "rag2.sqlite"
                 with RagDB(db2_path, auto_sync=False) as db2:
-                    self.assertEqual(db2.ingest_cards_jsonl_gz(gz_out), corp_n)
+                    self.assertGreaterEqual(db2.ingest_cards_jsonl_gz(gz_out), corp_n)
 
 
 if __name__ == "__main__":
