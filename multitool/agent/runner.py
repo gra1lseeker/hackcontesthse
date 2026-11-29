@@ -24,17 +24,27 @@ class Result:
     elapsed: float
 
 
+def _binary_ok(binary: Path) -> bool:
+    try:
+        head = binary.open("rb").read(4)
+    except OSError:
+        return False
+    if sys.platform.startswith("linux"):
+        return head == b"\x7fELF"
+    return head in {b"\xcf\xfa\xed\xfe", b"\xce\xfa\xed\xfe", b"\xfe\xed\xfa\xcf", b"\xfe\xed\xfa\xce"}
+
+
 def build(program: Program, sanitize: bool = False) -> Path:
     path = program.path
     if program.language != "cpp17":
         return path
     binary = path.with_suffix(".san.bin" if sanitize else ".bin")
-    if binary.exists() and binary.stat().st_mtime >= path.stat().st_mtime:
+    if binary.exists() and binary.stat().st_mtime >= path.stat().st_mtime and _binary_ok(binary):
         return binary
     flags = ["-O1", "-g", "-fsanitize=address,undefined", "-fno-omit-frame-pointer"] if sanitize else ["-O2"]
     temporary = binary.with_name(binary.name + f".{os.getpid()}.tmp")
     proc = subprocess.run(
-        ["g++", *flags, "-std=c++17", "-Wno-c++11-narrowing", "-I", str(INCLUDE),
+        [os.environ.get("RUNNER_CXX", "g++"), *flags, "-std=c++17", "-Wno-c++11-narrowing", "-I", str(INCLUDE),
          "-o", str(temporary), str(path)],
         capture_output=True, text=True,
     )

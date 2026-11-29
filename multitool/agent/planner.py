@@ -3,12 +3,13 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import random
 import time
 from collections import defaultdict
 from dataclasses import dataclass, field
 
-from . import adapters, generic, runner
+from . import adapters, generic, runner, structgen
 from .models import Task
 
 
@@ -57,7 +58,28 @@ def search(task: Task, budget: int = 150, seconds: float = 120.0, seed: int = 0,
                     continue
                 broken = 0
                 yield generic.Candidate("adapter_gen", text)
-        yield from generic.stream(task.samples, rng, mode, guard)
+        base = generic.stream(task.samples, rng, mode, guard)
+        structured = structgen.stream(task, rng, count=int(os.environ.get("AGENT_STRUCT_COUNT", "30")))
+        order = os.environ.get("AGENT_STRUCT_MODE", "mixed")
+        if os.environ.get("AGENT_NO_STRUCT") == "1":
+            yield from base
+        elif order == "before":
+            for text in structured:
+                yield generic.Candidate("struct", text)
+            yield from base
+        elif order == "mixed":
+            for index, candidate in enumerate(base):
+                if index % 2 == 0:
+                    text = next(structured, None)
+                    if text is not None:
+                        yield generic.Candidate("struct", text)
+                yield candidate
+            for text in structured:
+                yield generic.Candidate("struct", text)
+        else:
+            yield from base
+            for text in structured:
+                yield generic.Candidate("struct", text)
 
     for candidate in generated():
         if not pending:

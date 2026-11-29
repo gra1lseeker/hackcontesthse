@@ -243,3 +243,62 @@ def equal_values(task: Task) -> Iterator[tuple[str, str]]:
     for value in (1, 100000, max(values[header:])):
         rows = [[value] * width for _ in range(count)]
         yield f"detector_equal_{value}", render(count, values[1:header], rows, single_line)
+
+
+def _blocks(task: Task):
+    """Разбирает пример как мультитест: t, затем t блоков «n и n чисел»."""
+    for sample in task.samples[:2]:
+        lines = [line.strip() for line in sample.strip().splitlines() if line.strip()]
+        if not lines:
+            continue
+        try:
+            t = int(lines[0].split()[0])
+        except ValueError:
+            continue
+        tokens = []
+        for line in lines[1:]:
+            tokens.extend(line.split())
+        blocks, index, ok = [], 0, True
+        for _ in range(t):
+            if index >= len(tokens):
+                ok = False
+                break
+            try:
+                n = int(tokens[index])
+            except ValueError:
+                ok = False
+                break
+            index += 1
+            if index + n > len(tokens):
+                ok = False
+                break
+            try:
+                values = [int(item) for item in tokens[index:index + n]]
+            except ValueError:
+                ok = False
+                break
+            index += n
+            blocks.append((n, values))
+        if ok and index == len(tokens) and blocks:
+            yield blocks
+
+
+def multitest(task: Task) -> Iterator[tuple[str, str]]:
+    """Пробует мультитестовые варианты: один большой блок, много малых, краевые значения."""
+    for blocks in _blocks(task):
+        largest = max(n for n, _ in blocks)
+        smallest = min(n for n, _ in blocks)
+        variants = [
+            ("multi_single", 1, [(largest, [0] * largest)]),
+            ("multi_two_max", 1, [(2, [largest, largest])]),
+            ("multi_pair_edge", 1, [(2, [0, largest])]),
+            ("multi_many", min(1000, 1000), [(2, [1, 2])] * min(1000, 1000)),
+        ]
+        for strategy, count, template in variants:
+            rows = template if count == len(template) else template * (count // len(template) + 1)
+            rows = rows[:count]
+            body = [str(len(rows))]
+            for n, values in rows:
+                body.append(str(n))
+                body.append(" ".join(str(value) for value in values))
+            yield strategy, "\n".join(body) + "\n"
