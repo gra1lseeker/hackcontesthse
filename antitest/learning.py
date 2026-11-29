@@ -164,7 +164,7 @@ def enrich(context, profile, bank):
     rag_cards = rag.retrieve(statement, code, top_k=5, exclude_ids=excluded)
     return {
         **context,
-        'role': ROLES[min(round_num - 1, 1)],
+        'role': context.get('specialist_mandate') or ROLES[min(round_num - 1, 1)],
         'search_instruction': PROFILES[profile],
         'rag_hypotheses': [{'id': c.id, 'category': c.category, 'title': c.title, 'hint': c.hint} for c in rag_cards],
         'training_examples': few_shots(bank, statement, code, context.get('group')),

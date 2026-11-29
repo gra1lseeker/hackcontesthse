@@ -79,10 +79,10 @@ class Portfolio:
 
 
 MANDATES = {
-    "specification": "Derive exact grammar and bounds, inspect samples, and propose legal edge cases. Prioritize the validator if requested.",
-    "logic": "Trace the candidate's algorithm against the specification. Target off-by-one, invalid invariants, greedy assumptions, ties and arithmetic.",
-    "structure": "Design complementary input structures and bounded stress families. Respect all published constraints and prefer targeted generators.",
-    "critic": "Use previous execution feedback to reject weak hypotheses, avoid repeated passing cases and target unexplored failure modes.",
+    "specification": "Derive exact grammar and bounds from the complete condition. Check global constraints, legal minima, and output equivalence. Prioritize a complete validator and checker if requested.",
+    "logic": "Trace candidate and reference side by side. Find the first state that diverges, then hand-simulate the smallest valid input that reaches it. Prioritize concrete literals, including combinations of boundary conditions.",
+    "structure": "Construct input families aimed at different invariants. Map generator seeds to distinct structures, independently vary density, order and ties, and reserve large instances for a specific asymptotic or overflow hypothesis.",
+    "critic": "Use execution feedback to discard weak hypotheses and switch to a distinct failure mechanism. Trace surviving candidates and propose cases that differ meaningfully from passing or invalid cases.",
 }
 
 
@@ -96,7 +96,9 @@ class SpecialistModel:
         index = max(0, int(context.get("round", 1)) - 1)
         feedback = context.get("feedback", ())
         invalid = sum(item.get("verdict") == "INVALID" for item in feedback)
-        if index == 0:
+        if context.get("specialist") in MANDATES:
+            role = context["specialist"]
+        elif index == 0:
             role = "specification"
         elif context.get("validator_needed") and invalid:
             role = "specification"

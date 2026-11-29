@@ -223,12 +223,17 @@ def parse_problem(raw: dict, fallback_id: str | None = None) -> ContestTask:
         ms = round(float(seconds) * 1000) if seconds is not None else None
     mb = field(limits, "memory_mb", "memory_limit_mb") or field(raw, "memory_mb", "memory_limit_mb")
     if ms is None:
-        match = re.search(r"(?:time limit(?: per test)?|ограничение времени)\D{0,20}"
+        match = re.search(r"(?:time limit(?: per test)?|ограничение времени|лимиты соревнования)\D{0,20}"
                           r"([0-9]+(?:[.,][0-9]+)?)\s*(ms|мс|seconds?|секунд[а-я]*|s|с)\b",
                           statement, flags=re.IGNORECASE)
         if match:
             factor = 1 if match[2].lower() in {"ms", "мс"} else 1000
             ms = round(float(match[1].replace(",", ".")) * factor)
+    if mb is None:
+        memory = re.search(r"(?:memory limit|ограничение памяти|лимиты соревнования)"
+                           r"[^\n]*?\b(\d+)\s*(?:Mi?B|Ми?Б)\b", statement, re.I)
+        if memory:
+            mb = int(memory[1])
     limit = Limits(int(ms or 1500), int(mb or 256))
     samples = _samples(field(raw, "samples", "sample_tests", "examples", "public_tests", "tests"))
     validator = raw.get("validator")

@@ -4,12 +4,13 @@ import json
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from zipfile import ZipFile
 
 from antitest.contest import Campaign, ContestBudget
-from antitest.contest_cli import submit
+from antitest.contest_cli import read_local, submit
 from antitest.hse import SERVER, OfficialClient, parse_problem, write_submission
 from antitest.qwen import COMPLETIONS, MODEL, Plan, Qwen, QwenError, parse_plan
 
@@ -51,6 +52,79 @@ assert 1 <= n <= 5 and len(a) == n and all(-9 <= x <= 9 for x in a)
 
 
 class CampaignTests(unittest.TestCase):
+    def test_parallel_qwen_roles_share_runner_feedback(self):
+        raw = json.loads(FIXTURE.read_text())["problems"][0]
+        raw.pop("domain")
+        raw.pop("comparison")
+        raw["wrong_solutions"] = raw["wrong_solutions"][:1]
+        raw["samples"] = []
+        serial = TwoRoundModel()
+
+        class ConcurrentModel:
+            def __init__(self):
+                self.barrier = threading.Barrier(3, timeout=3)
+                self.contexts = {}
+
+            def plan(self, context, timeout, max_tokens):
+                index = context["round"]
+                self.contexts[index] = context
+                self.barrier.wait()
+                if index == 1:
+                    return serial.plan(context, timeout, max_tokens)
+                if index == 4:
+                    return Plan(None, (), False, "Negative singleton", ("1\n-8\n",), None, 120)
+                return Plan(None, (), False, "", (), None, 20)
+
+        model = ConcurrentModel()
+        budget = ContestBudget(tests=60, seconds=20, rounds=6, qwen_parallel=3, shrink_steps=0)
+        with tempfile.TemporaryDirectory() as tmp:
+            campaign = Campaign(Path(tmp))
+            archive, report = campaign.run([parse_problem(raw)], budget, model,
+                                           testlib=None, trusted_only=False)
+            self.assertEqual(report["qwen_calls"], 6)
+            self.assertEqual([model.contexts[i]["specialist"] for i in (1, 2, 3)],
+                             ["specification", "logic", "structure"])
+            self.assertEqual(model.contexts[4]["specialist"], "critic")
+            self.assertTrue(any(row.get("verdict") == "INVALID" for row in model.contexts[4]["feedback"]))
+            with ZipFile(archive) as zip_file:
+                self.assertEqual(zip_file.read("4-1.in"), b"1\n-8\n")
+
+    def test_special_output_requires_checker_for_wa(self):
+        raw = {
+            "id": 7, "statement": "Read 1. Print any valid answer.",
+            "samples": [{"input": "1\n", "output": "1\n"}],
+            "reference": "print(1)", "wrong_solutions": {"1": "print(2)"},
+        }
+
+        class Model:
+            def plan(self, context, _timeout, _max_tokens):
+                self.special = context["special_output_detected"]
+                return Plan(None, (), True, "", (), None, 20)
+
+        model = Model()
+        with tempfile.TemporaryDirectory() as tmp:
+            _, report = Campaign(Path(tmp)).run([parse_problem(raw)], ContestBudget(rounds=1), model,
+                                                testlib=None, trusted_only=False)
+        self.assertTrue(model.special)
+        self.assertEqual(report["archive_entries"], 0)
+
+    def test_numbered_zip_loads_artifacts_and_limits(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "problems.zip"
+            with ZipFile(path, "w") as archive:
+                archive.writestr("wrapper/2/statement.md", "Лимиты соревнования: 2 секунды CPU, 128 МиБ памяти.\n"
+                                 "**Ввод**\n\n```\n1\n```\n\n**Вывод**\n\n```\n1\n```\n")
+                archive.writestr("wrapper/2/2-correct.py", "print(1)\n")
+                archive.writestr("wrapper/2/2-3.cpp", "int main() {}\n")
+                archive.writestr("wrapper/2/validator.py", "import sys\n")
+                archive.writestr("../2/2-4.py", "ignored")
+            [problem] = map(parse_problem, read_local(path))
+        self.assertEqual(problem.task.limits.time_ms, 2000)
+        self.assertEqual(problem.task.limits.memory_mb, 128)
+        self.assertEqual([(pair.id, pair.explicit_id) for pair in problem.pairs], [("3", True)])
+        self.assertEqual(problem.task.seeds[0].output, "1\n")
+        self.assertIsNotNone(problem.task.validator)
+
     def test_offline_cli_finds_five_pairs_and_resumes(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)
