@@ -28,15 +28,25 @@
 3. включает чекер, если условие допускает несколько ответов;
 4. прогоняет бесплатные стратегии до обращений к модели.
 
-## Запуск
+## Запуск на закрытых тестах
 
 ```bash
-export TEAM_API_KEY=...          # или ~/Downloads/.secrets/participant.token
-python3 run_best.py --problems ~/Downloads/problems --tasks 1,2,3 --planner-seconds 45
+export TEAM_API_KEY=...            # ключ выданной модели; можно не задавать —
+                                   # клиент возьмёт ~/Downloads/.secrets/participant.token
+python3 run_best.py --problems /path/to/tasks --submit
 ```
 
-Ручные валидаторы десяти задач лежат в `validators.py`; на закрытых задачах их заменяет
-агент валидатора.
+`--problems` принимает каталог с папками задач (`1/`, `2/`, …) или zip-архив с ними.
+Система сама укладывается в регламент: `--total-minutes 30` и `--per-task-minutes 6`
+(по умолчанию); при исчерпании лимита прогон останавливается и отправляет найденное.
+`--submit` собирает `submission.zip` из `cells/*.in` и вызывает `client.py submit`;
+путь задаётся `--client` (по умолчанию `~/Downloads/client.py`).
+
+Сборка и запуск совпадают с судейскими: `g++ -std=c++17 -O2 -pipe -fmax-errors=3`,
+`/usr/bin/python3 -B` с `PYTHONINTMAXSTRDIGITS=0` и `LANG=C.UTF-8`.
+
+Без модели: `--no-model --no-hand-validators` — только бесплатные стратегии.
+Результаты: `results.json` и входы в `cells/`; отправка — `submission.zip`.
 
 ## Регламент
 

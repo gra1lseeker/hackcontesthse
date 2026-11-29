@@ -39,13 +39,15 @@ def build(program: Program, sanitize: bool = False) -> Path:
     if program.language != "cpp17":
         return path
     binary = path.with_suffix(".san.bin" if sanitize else ".bin")
-    if binary.exists() and binary.stat().st_mtime >= path.stat().st_mtime and _binary_ok(binary):
+    if (binary.exists() and binary.stat().st_mtime >= path.stat().st_mtime
+            and _binary_ok(binary) and os.access(binary, os.X_OK)):
         return binary
-    flags = ["-O1", "-g", "-fsanitize=address,undefined", "-fno-omit-frame-pointer"] if sanitize else ["-O2"]
+    flags = (["-O1", "-g", "-fsanitize=address,undefined", "-fno-omit-frame-pointer"]
+             if sanitize else ["-O2", "-pipe", "-fmax-errors=3"])
     temporary = binary.with_name(binary.name + f".{os.getpid()}.tmp")
     proc = subprocess.run(
-        [os.environ.get("RUNNER_CXX", "g++"), *flags, "-std=c++17", "-Wno-c++11-narrowing", "-I", str(INCLUDE),
-         "-o", str(temporary), str(path)],
+        [os.environ.get("RUNNER_CXX", "g++"), "-std=c++17", *flags,
+         str(path), "-o", str(temporary)],
         capture_output=True, text=True,
     )
     if proc.returncode != 0:
@@ -78,12 +80,18 @@ def run(program: Program, data: str, time_s: float, mem_mb: int = 256,
     if override:
         mem_mb = int(override)
     binary = build(program, sanitize)
-    cmd = [sys.executable, "-B", str(binary)] if program.language == "python3" else [str(binary)]
+    python = os.environ.get("RUNNER_PYTHON") or (
+        "/usr/bin/python3" if sys.platform.startswith("linux") and Path("/usr/bin/python3").exists()
+        else sys.executable)
+    cmd = [python, "-B", str(binary)] if program.language == "python3" else [str(binary)]
     cmd.extend(args)
     started = time.monotonic()
     env = dict(os.environ)
     env["ASAN_OPTIONS"] = "detect_leaks=0:abort_on_error=1"
     env["UBSAN_OPTIONS"] = "halt_on_error=0:print_stacktrace=0"
+    env.setdefault("PYTHONINTMAXSTRDIGITS", "0")
+    if sys.platform.startswith("linux"):
+        env.setdefault("LANG", "C.UTF-8")
     proc = subprocess.Popen(
         cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
         text=True, preexec_fn=_limits(mem_mb), env=env,

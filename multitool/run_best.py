@@ -3,7 +3,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
+import subprocess
+import sys
+import tempfile
 import time
+import zipfile
 from pathlib import Path
 
 from agent import adapters, checkers, constraints, llm, models, planner, rag, runner, validators_agent, waves
@@ -42,6 +47,14 @@ def main() -> int:
                         help="работать без модели: только бесплатные стратегии")
     parser.add_argument("--no-hand-validators", action="store_true",
                         help="строить валидатор моделью, как на закрытых задачах")
+    parser.add_argument("--total-minutes", type=float, default=30.0,
+                        help="общий лимит прогона, как на закрытых тестах")
+    parser.add_argument("--per-task-minutes", type=float, default=6.0,
+                        help="лимит на одну задачу")
+    parser.add_argument("--submit", action="store_true",
+                        help="собрать submission.zip и отправить через client.py")
+    parser.add_argument("--client", default=str(Path.home() / "Downloads/client.py"))
+    parser.add_argument("--key", default="", help="ключ идемпотентности для повторной отправки")
     args = parser.parse_args()
 
     client = Client.from_env()
@@ -52,6 +65,16 @@ def main() -> int:
         client = None
 
     root = Path(args.problems)
+    if root.suffix.lower() == ".zip":
+        unpacked = Path(tempfile.mkdtemp(prefix="tasks-"))
+        with zipfile.ZipFile(root) as archive:
+            archive.extractall(unpacked)
+        for candidate in [unpacked, *[item for item in unpacked.iterdir() if item.is_dir()]]:
+            if any(item.is_dir() and item.name.isdigit() for item in candidate.iterdir()):
+                root = candidate
+                break
+        else:
+            root = unpacked
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     task_ids = ([int(item) for item in args.tasks.split(",")] if args.tasks
@@ -59,7 +82,14 @@ def main() -> int:
 
     totals = {"cells": 0, "planner": 0, "waves": 0}
     rows = []
+    run_deadline = time.monotonic() + args.total_minutes * 60
     for tid in task_ids:
+        left_total = run_deadline - time.monotonic()
+        if left_total <= 5:
+            print(f"общий лимит {args.total_minutes:.0f} мин исчерпан, останавливаюсь")
+            break
+        task_started = time.monotonic()
+        per_task = min(args.per_task_minutes * 60, left_total)
         task = models.load(root / str(tid))
         adapter = None
         path = Path(args.adapters) / f"{tid}-adapter.py"
@@ -119,11 +149,13 @@ def main() -> int:
             checker = checkers.build_checker(task, client, out / f"val{tid}")
             print(f"задача {tid}: чекер {'построен' if checker else 'не построен'}")
         started = time.monotonic()
-        outcome = planner.search(task, args.budget, args.planner_seconds, 0, "aggressive",
+        plan_seconds = min(args.planner_seconds, max(5.0, per_task * 0.55))
+        outcome = planner.search(task, args.budget, plan_seconds, 0, "aggressive",
                                  adapter, guard, checker=checker, validator=validator)
         planner_hits = {hit.cell: hit.strategy for hit in outcome.hits}
         pending = pending_map(task, outcome.unresolved)
-        wave_hits, log = waves.collect(task, pending, client, validator, args.waves_seconds,
+        wave_seconds = min(args.waves_seconds, max(5.0, per_task - (time.monotonic() - task_started) - 3))
+        wave_hits, log = waves.collect(task, pending, client, validator, wave_seconds,
                                        out / f"gen{tid}", checker=checker)
         extra = {hit.cell: hit.strategy for hit in wave_hits}
         cells = len(planner_hits) + len(extra)
@@ -146,7 +178,37 @@ def main() -> int:
                                                  ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"итого: {totals['planner'] + totals['waves']}/{totals['cells']} клеток "
           f"(планировщик {totals['planner']}, волны {totals['waves']})")
+    if args.submit:
+        submit(out, args.client, args.key)
     return 0
+
+
+def cell_order(path: Path) -> tuple[int, int]:
+    parts = path.stem.split("-")
+    return (int(parts[0]), int(parts[-1]))
+
+
+def submit(out: Path, client: str, key: str) -> None:
+    files = sorted((out / "cells").glob("*.in"), key=cell_order)
+    if not files:
+        print("нет входов для отправки")
+        return
+    archive_path = out / "submission.zip"
+    with zipfile.ZipFile(archive_path, "w", zipfile.ZIP_DEFLATED) as archive:
+        for path in files:
+            archive.write(path, path.name)
+    command = [sys.executable, client, "submit", str(archive_path)]
+    if key:
+        command += ["--key", key]
+    env = dict(os.environ)
+    try:
+        import certifi
+        env.setdefault("SSL_CERT_FILE", certifi.where())
+    except ImportError:
+        pass
+    proc = subprocess.run(command, capture_output=True, text=True, env=env)
+    print((proc.stdout or proc.stderr).strip())
+    print(f"отправлено {len(files)} входов из {archive_path}")
 
 
 if __name__ == "__main__":
