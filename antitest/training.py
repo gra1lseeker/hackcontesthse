@@ -80,11 +80,7 @@ def verify(task, candidate, suggestions, runner, tests, limit, source):
     return rows, counts
 
 
-def train(tasks, budget, limit, testlib, extra=None, model=None, max_model_calls=0):
-    from collections import defaultdict
-    extra_by_pair = defaultdict(list)
-    for row in extra or []:
-        extra_by_pair[row['task'], row['candidate']].append(row)
+def train(tasks, budget, limit, testlib, model=None, max_model_calls=0):
     model_calls = 0
     bank = []
     logs = []
@@ -117,17 +113,6 @@ def train(tasks, budget, limit, testlib, extra=None, model=None, max_model_calls
                             counts.update({'qwen_' + k: v for k, v in stats.items()})
                         except QwenError:
                             counts['qwen_errors'] += 1
-                    # Imported teacher results are re-executed against the current corpus.
-                    for row in extra_by_pair.get((task.id, candidate.id), []):
-                        source = row.get('source', '')
-                        if not source.startswith('gemini:') or row.get('split') != 'train':
-                            continue
-                        runner.deadline = time.monotonic() + budget.seconds
-                        p = Proposal(row['input'], 'teacher', row['strategy'])
-                        verified, stats = verify(task, candidate, [p], runner, 1, 1, source)
-                        if verified:
-                            bank.extend(verified)
-                        counts.update({'teacher_' + k: v for k, v in stats.items()})
                 except BudgetExpired:
                     counts['BUDGET_EXPIRED'] += 1
                 logs.append({'task': task.id, 'candidate': candidate.id, 'counts': dict(counts)})

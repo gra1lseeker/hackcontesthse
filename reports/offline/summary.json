@@ -18,10 +18,8 @@
   "train_rows": 38,
   "local_rows": 38,
   "qwen_rows": 0,
-  "teacher_promoted_on_dev": false,
   "training_qwen_calls": 0,
   "training_qwen_tokens": 0,
-  "teacher_rows_after_dedup": 0,
   "split_tasks": {
     "train": [
       "quixbugs/quicksort",

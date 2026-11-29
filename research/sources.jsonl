@@ -95,6 +95,6 @@
 {"id": 95, "priority": "B", "type": "Инструмент", "title": "LLVM", "url": "https://github.com/llvm/llvm-project", "project_use": "Analyzer: инструментация собственного тестового кода."}
 {"id": 96, "priority": "B", "type": "Инструмент", "title": "nsjail", "url": "https://github.com/google/nsjail", "project_use": "Runner: сравнить варианты дополнительной изоляции процессов."}
 {"id": 97, "priority": "B", "type": "Инструмент", "title": "gVisor", "url": "https://github.com/google/gvisor", "project_use": "Runner: оценить дополнительную изоляцию контейнеров."}
-{"id": 98, "priority": "B", "type": "Инструмент", "title": "Outlines", "url": "https://github.com/dottxt-ai/outlines", "project_use": "Agent: структурированный вывод локальной модели."}
+{"id": 98, "priority": "B", "type": "Инструмент", "title": "Outlines", "url": "https://github.com/dottxt-ai/outlines", "project_use": "Agent: структурированный вывод модели."}
 {"id": 99, "priority": "B", "type": "Инструмент", "title": "vLLM", "url": "https://github.com/vllm-project/vllm", "project_use": "Inference: оценить батчинг при локальном инференсе."}
 {"id": 100, "priority": "B", "type": "Инструмент", "title": "SGLang", "url": "https://github.com/sgl-project/sglang", "project_use": "Inference: оценить переиспользование префиксов запросов."}
