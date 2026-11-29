@@ -357,7 +357,7 @@ def main() -> int:
     rag_train.add_argument("--db", type=Path, default=Path("work/rag.sqlite"))
     rag_train.add_argument("--dataset", type=Path, default=Path("custom-dataset"))
     rag_train.add_argument("--bench", type=Path, default=Path("bench_final.jsonl"))
-    rag_train.add_argument("--cards-out", type=Path, default=Path("antitest/knowledge/custom_cf_cards.jsonl"))
+    rag_train.add_argument("--cards-out", type=Path, default=Path("antitest/knowledge/precedents/custom_cf_cards.jsonl"))
 
     def _run_rag_train(a):
         from . import rag_train

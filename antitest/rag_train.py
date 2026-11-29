@@ -122,7 +122,7 @@ def main() -> int:
     parser.add_argument("--dataset", type=Path, default=Path("custom-dataset"))
     parser.add_argument("--bench", type=Path, default=Path("bench_final.jsonl"))
     parser.add_argument("--db", type=Path, default=Path("work/rag.sqlite"))
-    parser.add_argument("--cards-out", type=Path, default=Path("antitest/knowledge/custom_cf_cards.jsonl"))
+    parser.add_argument("--cards-out", type=Path, default=Path("antitest/knowledge/precedents/custom_cf_cards.jsonl"))
     args = parser.parse_args()
     cards = build_cards(args.dataset, args.cards_out)
     report = train(args.db, args.dataset, args.bench)

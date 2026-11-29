@@ -157,6 +157,11 @@ class RagDB:
         for card in cards:
             self.upsert_card(card, source="kb")
         total = len(cards)
+        precedents = kb_dir / "precedents"
+        if precedents.is_dir():
+            for card in load_knowledge_base((precedents,)):
+                self.upsert_card(card, source="custom_precedent")
+                total += 1
         if kb_dir.is_dir():
             for gz_path in sorted(kb_dir.glob("*.jsonl.gz")):
                 total += self.ingest_cards_jsonl_gz(gz_path)
@@ -507,7 +512,8 @@ class RagDB:
         expert_rows = self.conn.execute(
             "SELECT c.*, COALESCE(s.shown_count, 0) AS shown_count, COALESCE(s.hit_count, 0) AS hit_count "
             "FROM cards c LEFT JOIN card_stats s ON c.id = s.card_id "
-            f"WHERE (c.source = 'kb' OR c.source = 'live_experience' OR c.source LIKE 'report:%'){cat_clause}",
+            f"WHERE (c.source = 'kb' OR c.source = 'live_experience' OR c.source LIKE 'report:%') "
+            f"AND COALESCE(c.vulnerability_class, '') != 'custom_precedent'{cat_clause}",
             cat_args,
         ).fetchall()
 
@@ -519,7 +525,8 @@ class RagDB:
                 precedent_rows = self.conn.execute(
                     "SELECT c.*, COALESCE(s.shown_count, 0) AS shown_count, COALESCE(s.hit_count, 0) AS hit_count "
                     "FROM cards c LEFT JOIN card_stats s ON c.id = s.card_id "
-                    f"WHERE c.id IN ({ph}) AND NOT (c.source = 'kb' OR c.source = 'live_experience' OR c.source LIKE 'report:%'){cat_clause}",
+                    f"WHERE c.id IN ({ph}) AND (NOT (c.source = 'kb' OR c.source = 'live_experience' OR c.source LIKE 'report:%') "
+                    f"OR c.vulnerability_class = 'custom_precedent'){cat_clause}",
                     (*fts_ids, *cat_args),
                 ).fetchall()
 
